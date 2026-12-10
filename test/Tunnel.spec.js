@@ -61,6 +61,8 @@ describe('Tunnel', () => {
         local_reconnect_delay: 50,
         idle_timeout: 2000,
       });
+      // open() reads the certificate files once and stores them here.
+      tunnel.localTls = { ca: Buffer.from('ca') };
       const info = tunnel._getInfo({
         id: 'abc',
         ip: '10.0.0.1',
@@ -81,9 +83,7 @@ describe('Tunnel', () => {
         local_port: 3000,
         local_host: 'app.local',
         local_https: true,
-        local_cert: 'c',
-        local_key: 'k',
-        local_ca: 'ca',
+        local_tls: { ca: Buffer.from('ca') },
         allow_invalid_cert: true,
         is_tunnel_secure: true,
         local_max_retries: 3,

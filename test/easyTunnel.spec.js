@@ -1,6 +1,8 @@
 'use strict';
 
 const { expect } = require('chai');
+const path = require('path');
+const fs = require('fs');
 const net = require('net');
 
 const easyTunnel = require('../easyTunnel');
@@ -201,6 +203,170 @@ describe('easyTunnel (no external server)', () => {
       server = await startFakeTunnelServer({ body: { port: await getClosedPort() } });
       const err = await easyTunnel({ port: local.port, host: server.apiUrl }).catch(e => e);
       expect(err.message).to.match(/^connection refused: 127\.0\.0\.1:\d+ \(check your firewall settings\)$/);
+    });
+  });
+
+  describe('invalid options', () => {
+    it('rejects when port is missing', async () => {
+      const err = await easyTunnel({ host: server.apiUrl }).catch(e => e);
+      expect(err).to.be.instanceOf(TypeError);
+      expect(err.message).to.equal('port must be an integer from 1 to 65535');
+      expect(server.apiRequests).to.have.length(0);
+    });
+
+    it('rejects, and does not throw, for easyTunnel(null)', async () => {
+      let promise;
+      expect(() => {
+        promise = easyTunnel(null);
+      }).not.to.throw();
+      const err = await promise.catch(e => e);
+      expect(err.message).to.equal('options must be an object');
+    });
+
+    it('passes the error to the callback for a wrong port, once and asynchronously', async () => {
+      const calls = [];
+      let returned = false;
+      tunnel = easyTunnel({ port: 99999, host: server.apiUrl }, e => calls.push({ e, returned }));
+      returned = true;
+      await new Promise(resolve => setTimeout(resolve, 100));
+      expect(calls).to.have.length(1);
+      expect(calls[0].returned, 'called after easyTunnel() returned').to.equal(true);
+      expect(calls[0].e.message).to.equal('port must be an integer from 1 to 65535');
+      expect(tunnel.closed).to.equal(true);
+      expect(server.apiRequests).to.have.length(0);
+    });
+
+    it('rejects for a host without a scheme', async () => {
+      const host = server.apiUrl.replace('http://', '');
+      const err = await easyTunnel({ port: local.port, host }).catch(e => e);
+      expect(err.message).to.equal('host must be an http or https URL, for example https://tunnel.example');
+      expect(server.apiRequests).to.have.length(0);
+    });
+
+    it('rejects for a subdomain with a slash or a query', async () => {
+      const err = await easyTunnel({ port: local.port, host: server.apiUrl, subdomain: 'a/b?x=1#y' }).catch(e => e);
+      expect(err.message).to.match(/^subdomain must be 4 to 65 characters/);
+      expect(server.apiRequests).to.have.length(0);
+    });
+
+    it('sends /?new, not //?new, for a host with a trailing slash', async () => {
+      tunnel = await easyTunnel({ port: local.port, host: `${server.apiUrl}/` });
+      expect(server.apiRequests).to.deep.equal(['/?new']);
+    });
+
+    it("leaves the caller's options object unchanged", async () => {
+      const options = { port: String(local.port), host: server.apiUrl };
+      tunnel = await easyTunnel(options);
+      expect(options).to.deep.equal({ port: String(local.port), host: server.apiUrl });
+    });
+  });
+
+  describe('local https', () => {
+    const fixture = name => path.join(__dirname, '..', 'fixtures', 'tls', name);
+    let https;
+
+    // An HTTPS server with the fixture certificate for `localhost`, signed by the fixture CA.
+    async function startHttpsServer(extra = {}) {
+      const server = require('https').createServer(
+        { cert: fs.readFileSync(fixture('server-crt.pem')), key: fs.readFileSync(fixture('server-key.pem')), ...extra },
+        (req, res) => res.end(`TLS ${req.socket.authorized ? 'client-authorized' : 'anonymous'}`),
+      );
+      await new Promise(resolve => server.listen(0, resolve));
+      return server;
+    }
+
+    afterEach(async () => {
+      if (https) {
+        https.closeAllConnections();
+        await new Promise(resolve => https.close(resolve));
+      }
+      https = undefined;
+    });
+
+    it('connects to a local HTTPS server with allow_invalid_cert', async () => {
+      https = await startHttpsServer();
+      tunnel = await easyTunnel({
+        port: https.address().port,
+        host: server.apiUrl,
+        local_https: true,
+        allow_invalid_cert: true,
+      });
+      expect(await sendThroughTunnel(await server.socket())).to.contain('TLS anonymous');
+    });
+
+    it('connects with local_ca only', async () => {
+      https = await startHttpsServer();
+      tunnel = await easyTunnel({
+        port: https.address().port,
+        host: server.apiUrl,
+        local_https: true,
+        local_ca: fixture('ca-crt.pem'),
+      });
+      expect(await sendThroughTunnel(await server.socket())).to.contain('TLS anonymous');
+    });
+
+    it('connects with local_cert, local_key and local_ca to a server that requires a client certificate', async () => {
+      https = await startHttpsServer({
+        requestCert: true,
+        rejectUnauthorized: true,
+        ca: fs.readFileSync(fixture('ca-crt.pem')),
+      });
+      tunnel = await easyTunnel({
+        port: https.address().port,
+        host: server.apiUrl,
+        local_https: true,
+        local_cert: fixture('client-crt.pem'),
+        local_key: fixture('client-key.pem'),
+        local_ca: fixture('ca-crt.pem'),
+      });
+      expect(await sendThroughTunnel(await server.socket())).to.contain('TLS client-authorized');
+    });
+
+    it('fails open() with a clear error when local_cert cannot be read', async () => {
+      let uncaught = null;
+      const onUncaught = e => {
+        uncaught = e;
+      };
+      process.once('uncaughtException', onUncaught);
+      try {
+        const missing = fixture('missing-crt.pem');
+        const err = await easyTunnel({
+          port: local.port,
+          host: server.apiUrl,
+          local_https: true,
+          local_cert: missing,
+          local_key: fixture('client-key.pem'),
+        }).catch(e => e);
+        expect(err.message).to.equal(`cannot read local_cert: ${missing}`);
+        expect(server.apiRequests).to.have.length(0);
+        await new Promise(resolve => setTimeout(resolve, 100));
+        expect(uncaught).to.equal(null);
+      } finally {
+        process.removeListener('uncaughtException', onUncaught);
+      }
+    });
+
+    it('does not crash with local_https and no certificate options', async () => {
+      // The fixture CA is not in the default trust store, so the local TLS connection fails.
+      https = await startHttpsServer();
+      let uncaught = null;
+      const onUncaught = e => {
+        uncaught = e;
+      };
+      process.once('uncaughtException', onUncaught);
+      try {
+        tunnel = await easyTunnel({
+          port: https.address().port,
+          host: server.apiUrl,
+          local_https: true,
+          local_max_retries: 0,
+        });
+        const [err] = await waitFor(tunnel, 'error');
+        expect(err.message).to.equal('Local server unreachable');
+        expect(uncaught).to.equal(null);
+      } finally {
+        process.removeListener('uncaughtException', onUncaught);
+      }
     });
   });
 

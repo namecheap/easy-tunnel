@@ -104,8 +104,14 @@ if (typeof argv.port !== 'number') {
     connect_timeout: argv.connectTimeout,
     idle_timeout: argv.idleTimeout,
   }).catch(err => {
-    throw err;
+    // For example a wrong option: print the message, not a stack trace.
+    console.error(`error: ${err.message}`);
+    process.exitCode = 1;
+    return null;
   });
+  if (!tunnel) {
+    return;
+  }
 
   tunnel.on('error', err => {
     throw err;
