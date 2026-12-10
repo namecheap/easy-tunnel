@@ -4,6 +4,59 @@ All notable changes to `@namecheap/easy-tunnel`. Versions follow [Semantic Versi
 
 Each version is published from a [GitHub Release](https://github.com/namecheap/easy-tunnel/releases) and its tag. From 2.0.0 to 3.0.1 semantic-release published a version on every merge with a `fix` or `feat` commit; since then a maintainer publishes a release by hand (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)). This file collects the release notes; add a new release here in the next pull request after it is published.
 
+## [4.0.0](https://github.com/namecheap/easy-tunnel/compare/v3.0.1...v4.0.0) (2026-12-10)
+
+### ⚠ Breaking changes
+
+- **Options are checked.** A wrong option now fails `easyTunnel()` with a `TypeError` and sends nothing to the server, instead of crashing the process or being sent as is. Rules:
+  - `port`: an integer from 1 to 65535.
+  - `host`: an `http://` or `https://` URL without a query.
+  - `subdomain`: 4 to 65 lower-case letters, digits and hyphens.
+  - Timeouts and delays: numbers ≥ 0.
+  - `local_cert` and `local_key`: given together.
+
+  The CLI checks its numeric flags the same way. ([#53](https://github.com/namecheap/easy-tunnel/pull/53), [#61](https://github.com/namecheap/easy-tunnel/pull/61))
+- **Errors from the tunnel server** (any answer other than 200) are a plain `Error`. Its message is the server's `message`, or `tunnel server returned status <n>`, and `err.status` is the HTTP status. They are no longer axios errors, so read `err.status` instead of `err.response.status`. ([#60](https://github.com/namecheap/easy-tunnel/pull/60))
+- **At most 10 sockets by default.** The server's `max_conn_count` is limited by the new option `max_conn` (CLI `--max-conn`, default 10). The server's answer is validated, and a wrong one fails with `invalid answer from the tunnel server: <field>`. ([#57](https://github.com/namecheap/easy-tunnel/pull/57))
+- **The tunnel closes after `Local server unreachable`.** Retries are counted per tunnel socket, the error is emitted once, and the tunnel then closes so that the server releases it. ([#54](https://github.com/namecheap/easy-tunnel/pull/54))
+- **The `request` event** fires only for the first HTTP request line of each tunnel socket. Before, body text that looked like a request line gave false events. Later requests on a kept-alive connection are not reported. ([#62](https://github.com/namecheap/easy-tunnel/pull/62))
+- **TypeScript:** the declarations use `export =`, which matches the CommonJS module. `import easyTunnel, { Tunnel } from '@namecheap/easy-tunnel'` still works with `esModuleInterop`. Without it, use `import easyTunnel = require('@namecheap/easy-tunnel')`. ([#63](https://github.com/namecheap/easy-tunnel/pull/63))
+- **CLI:** every failure prints one line `error: <message>` and exits with code 1. The stack trace is printed only with `DEBUG` set. Text from the server is printed without control characters. ([#61](https://github.com/namecheap/easy-tunnel/pull/61))
+
+### Features
+
+- **Secure tunnels:** `tunnel.secure` (read-only) says whether the sockets to the server use TLS.
+  - New option `require_secure_tunnel` (CLI `--require-secure-tunnel`) fails the open when the server gives no TLS.
+  - New option `tunnel_ca` (CLI `--tunnel-ca`) trusts a private CA.
+  - `et --secure` warns when the server does not provide TLS.
+  - The certificate is checked against the host name of `host`, not the IP address from the answer. ([#55](https://github.com/namecheap/easy-tunnel/pull/55))
+- **Local HTTPS:** without certificate options, the local server certificate is checked against the default trusted CAs. `local_ca` works alone, and the certificate files are read once per tunnel. ([#53](https://github.com/namecheap/easy-tunnel/pull/53))
+- **CLI:** new flag `--local-reconnect-delay`; `--subdomain` keeps leading zeros. ([#61](https://github.com/namecheap/easy-tunnel/pull/61))
+
+### Bug fixes
+
+- `local_host` no longer corrupts binary request bodies. A `Host` header split over chunks, `HOST:` and `Host:x` are now rewritten. ([#56](https://github.com/namecheap/easy-tunnel/pull/56))
+- A tunnel socket that the server closes while the local server is down is now replaced. The tunnel also closes when an `error` listener throws. ([#54](https://github.com/namecheap/easy-tunnel/pull/54))
+- `et --open` opens only `http`/`https` URLs, passes the URL as one argument, and uses no shell. ([#57](https://github.com/namecheap/easy-tunnel/pull/57), [#66](https://github.com/namecheap/easy-tunnel/pull/66))
+- `require('@namecheap/easy-tunnel').default` is the same function, so code compiled without `esModuleInterop` works. ([#63](https://github.com/namecheap/easy-tunnel/pull/63))
+
+### Dependencies
+
+- Removed `pump` and `openurl`. The runtime dependencies are now `axios`, `debug` and `yargs`. ([#66](https://github.com/namecheap/easy-tunnel/pull/66))
+- Node.js 20.19.0 or later, as in 3.x. CI tests Node 20, 22, 24 and 26. ([#67](https://github.com/namecheap/easy-tunnel/pull/67))
+
+### Project
+
+- Releases are published from a GitHub Release tag with npm trusted publishing and provenance. Merges no longer publish. ([#52](https://github.com/namecheap/easy-tunnel/pull/52))
+- ESLint, coverage limits (100 % lines), workflow checks with actionlint, and Dependabot major updates need a review. ([#58](https://github.com/namecheap/easy-tunnel/pull/58), [#64](https://github.com/namecheap/easy-tunnel/pull/64), [#65](https://github.com/namecheap/easy-tunnel/pull/65))
+
+## [3.0.1](https://github.com/namecheap/easy-tunnel/compare/v3.0.0...v3.0.1) (2026-12-10)
+
+### Bug fixes
+
+- call the open callback once and leave nothing behind after `close()` ([#51](https://github.com/namecheap/easy-tunnel/pull/51)), closes [#41](https://github.com/namecheap/easy-tunnel/issues/41)
+- fail `open()` at once when the tunnel is already closed ([#51](https://github.com/namecheap/easy-tunnel/pull/51))
+
 ## [3.0.0](https://github.com/namecheap/easy-tunnel/compare/v2.0.1...v3.0.0) (2026-12-10)
 
 ### ⚠ Breaking changes
