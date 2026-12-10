@@ -53,8 +53,6 @@ cd ../mytunnel-server && npm ci && npm run dev
 npm run test:integration
 ```
 
-Two integration tests use the unreachable addresses `8.8.8.8` and `172.30.68.144` to test timeouts. They need a network where these addresses do not answer on port 80.
-
 **All tests with coverage** (what CI runs):
 
 ```bash
