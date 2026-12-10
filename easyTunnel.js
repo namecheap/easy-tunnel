@@ -12,4 +12,5 @@ module.exports = function easyTunnel(arg1, arg2, arg3) {
 };
 
 // For code compiled from `import easyTunnel from` without esModuleInterop, which reads `.default`.
-module.exports.default = module.exports;
+// Not enumerable, so that Object.keys() and spreads of the module stay empty.
+Object.defineProperty(module.exports, 'default', { value: module.exports });

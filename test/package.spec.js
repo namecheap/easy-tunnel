@@ -13,6 +13,7 @@ describe('package entry', () => {
     const easyTunnel = require('../easyTunnel');
     expect(easyTunnel).to.be.a('function');
     expect(easyTunnel.default).to.equal(easyTunnel);
+    expect(Object.keys(easyTunnel)).to.deep.equal([]);
   });
 
   it('can be imported from an ES module', () => {
