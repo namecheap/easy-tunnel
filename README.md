@@ -153,7 +153,7 @@ The `tunnel` instance emits the following events
 | ------- | ---- | ------------------------------------------------------------------------------------ |
 | url     | url  | fires once, when the first tunnel socket is open                                     |
 | request | info | fires when a request is processed by the tunnel, contains _method_ and _path_ fields |
-| error   | err  | fires when an error happens on the tunnel                                            |
+| error   | err  | fires when an error happens on the open tunnel; without a listener it is ignored     |
 | close   |      | fires once, when the tunnel has closed                                               |
 
 Errors you can get:

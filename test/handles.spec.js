@@ -35,7 +35,8 @@ describe('open handles', () => {
   let server;
 
   afterEach(async () => {
-    await server.close();
+    if (server) await server.close();
+    server = undefined;
   });
 
   it('the process exits by itself after close()', async () => {
@@ -53,9 +54,10 @@ describe('open handles', () => {
   it('the process exits by itself after a failed open', async () => {
     server = await startFakeTunnelServer();
     server.stopTunnelPort();
+    const localPort = await getClosedPort();
     const script = `
       const easyTunnel = require(${JSON.stringify(ENTRY)});
-      easyTunnel({ port: 3000, host: ${JSON.stringify(server.apiUrl)} }).catch(() => {});
+      easyTunnel({ port: ${localPort}, host: ${JSON.stringify(server.apiUrl)} }).catch(() => {});
     `;
     const { code, stderr } = await runChild(script);
     expect(code, stderr).to.equal(0);

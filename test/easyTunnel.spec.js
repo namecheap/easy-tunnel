@@ -310,15 +310,28 @@ describe('easyTunnel (no external server)', () => {
     });
 
     it('emits no connection refused error after close()', async () => {
-      tunnel = await easyTunnel({ port: local.port, host: server.apiUrl });
-      const socket = await server.socket();
-      const errors = [];
-      tunnel.on('error', e => errors.push(e.message));
+      await server.close();
+      server = await startFakeTunnelServer({ maxConn: 2 });
       server.stopTunnelPort();
-      tunnel.close();
-      socket.destroy();
-      await new Promise(resolve => setTimeout(resolve, 1500));
+      const errors = [];
+      await new Promise(resolve => {
+        tunnel = easyTunnel({ port: local.port, host: server.apiUrl }, () => {
+          tunnel.close();
+          resolve();
+        });
+        tunnel.on('error', e => errors.push(e.message));
+      });
+      // The second socket is refused too; that must not reach the closed tunnel.
+      await new Promise(resolve => setTimeout(resolve, 500));
       expect(errors).to.deep.equal([]);
+    });
+
+    it('does not crash on an error after open when no error listener is added', async () => {
+      tunnel = await easyTunnel({ port: local.port, host: server.apiUrl, connect_timeout: 300 });
+      const closed = waitFor(tunnel, 'close');
+      (await server.socket()).destroy();
+      await closed;
+      expect(tunnel.closed).to.equal(true);
     });
   });
 

@@ -31,6 +31,21 @@ describe('Tunnel', () => {
     });
   });
 
+  describe('open after close', () => {
+    it('calls back with an error and sends no server request', async () => {
+      const server = await startFakeTunnelServer();
+      try {
+        const tunnel = new Tunnel({ port: 3000, host: server.apiUrl });
+        tunnel.close();
+        const err = await openTunnel(tunnel).catch(e => e);
+        expect(err.message).to.equal('Tunnel closed before it was opened');
+        expect(server.apiRequests).to.deep.equal([]);
+      } finally {
+        await server.close();
+      }
+    });
+  });
+
   describe('_getInfo', () => {
     it('maps the server response and options to cluster options', () => {
       const tunnel = new Tunnel({
