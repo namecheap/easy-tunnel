@@ -522,6 +522,116 @@ describe('easyTunnel (no external server)', () => {
     });
   });
 
+  describe('secure tunnel', () => {
+    const fixture = name => path.join(__dirname, '..', 'fixtures', 'tls', name);
+    // The fixture server certificate is for `localhost`, signed by the fixture CA.
+    const tlsFor = (cert = 'server') => ({
+      cert: fs.readFileSync(fixture(`${cert}-crt.pem`)),
+      key: fs.readFileSync(fixture(`${cert}-key.pem`)),
+    });
+    // The client takes the tunnel server's host name from `host`: use `localhost`, not 127.0.0.1.
+    const localhostApi = () => server.apiUrl.replace('127.0.0.1', 'localhost');
+
+    it('connects with TLS when the server answers is_tunnel_secure', async () => {
+      await server.close();
+      server = await startFakeTunnelServer({ tls: tlsFor() });
+      tunnel = await easyTunnel({ port: local.port, host: localhostApi(), tunnel_ca: fixture('ca-crt.pem') });
+      expect(tunnel.secure).to.equal(true);
+      const socket = await server.socket();
+      expect(socket.encrypted).to.equal(true);
+      expect(await sendThroughTunnel(socket, { path: '/over-tls' })).to.contain('GET /over-tls');
+    });
+
+    it('verifies the certificate against the host name, not the ip from the answer', async () => {
+      await server.close();
+      server = await startFakeTunnelServer({ tls: tlsFor(), body: { ip: '127.0.0.1' } });
+      const warnings = [];
+      const onWarning = w => warnings.push(w.code || w.name);
+      process.on('warning', onWarning);
+      try {
+        tunnel = await easyTunnel({ port: local.port, host: localhostApi(), tunnel_ca: fixture('ca-crt.pem') });
+        const socket = await server.socket();
+        expect(socket.servername).to.equal('localhost');
+        await new Promise(resolve => setImmediate(resolve));
+        // DEP0123: "Setting the TLS ServerName to an IP address is not permitted". Node emits it only once
+        // per process (and newer versions throw instead), so the servername check above is the real proof.
+        expect(warnings).not.to.include('DEP0123');
+      } finally {
+        process.removeListener('warning', onWarning);
+      }
+    });
+
+    it('rejects a certificate that is not valid for the host', async () => {
+      await server.close();
+      // The fixture client certificate is signed by the same CA, but not issued for `localhost`.
+      server = await startFakeTunnelServer({ tls: tlsFor('client') });
+      const err = await easyTunnel({
+        port: local.port,
+        host: localhostApi(),
+        tunnel_ca: fixture('ca-crt.pem'),
+      }).catch(e => e);
+      expect(err.message).to.match(/^TLS connection to the tunnel server failed: Hostname\/IP does not match/);
+      expect(server.sockets).to.have.length(0);
+    });
+
+    it('rejects a certificate from an unknown CA when no tunnel_ca is given', async () => {
+      await server.close();
+      server = await startFakeTunnelServer({ tls: tlsFor() });
+      const err = await easyTunnel({ port: local.port, host: localhostApi() }).catch(e => e);
+      expect(err.message).to.match(/^TLS connection to the tunnel server failed: /);
+      expect(server.sockets).to.have.length(0);
+    });
+
+    it('uses a plain socket and secure false when is_tunnel_secure is not exactly true', async () => {
+      await server.close();
+      server = await startFakeTunnelServer({ body: { is_tunnel_secure: 1 } });
+      tunnel = await easyTunnel({ port: local.port, host: server.apiUrl });
+      expect(tunnel.secure).to.equal(false);
+      const socket = await server.socket();
+      expect(socket.encrypted).not.to.equal(true);
+    });
+
+    it('sets secure to false for a plain tunnel', async () => {
+      tunnel = await easyTunnel({ port: local.port, host: server.apiUrl });
+      expect(tunnel.secure).to.equal(false);
+      expect(() => {
+        tunnel.secure = true;
+      }).to.throw(TypeError);
+    });
+
+    it('fails with require_secure_tunnel when the server is not secure', async () => {
+      const err = await easyTunnel({ port: local.port, host: server.apiUrl, require_secure_tunnel: true }).catch(
+        e => e,
+      );
+      expect(err.message).to.equal('the tunnel server did not provide a secure tunnel');
+      expect(server.sockets).to.have.length(0);
+    });
+
+    it('sends secureTunnel in the request for require_secure_tunnel', async () => {
+      await easyTunnel({ port: local.port, host: server.apiUrl, require_secure_tunnel: true }).catch(() => {});
+      expect(server.apiRequests[0]).to.equal('/?new&secureTunnel');
+    });
+
+    it('opens with require_secure_tunnel when the server is secure', async () => {
+      await server.close();
+      server = await startFakeTunnelServer({ tls: tlsFor() });
+      tunnel = await easyTunnel({
+        port: local.port,
+        host: localhostApi(),
+        tunnel_ca: fixture('ca-crt.pem'),
+        require_secure_tunnel: true,
+      });
+      expect(tunnel.secure).to.equal(true);
+    });
+
+    it('fails open() with a clear error when tunnel_ca cannot be read', async () => {
+      const missing = fixture('missing-tunnel-ca.pem');
+      const err = await easyTunnel({ port: local.port, host: server.apiUrl, tunnel_ca: missing }).catch(e => e);
+      expect(err.message).to.equal(`cannot read tunnel_ca: ${missing}`);
+      expect(server.apiRequests).to.have.length(0);
+    });
+  });
+
   describe('open and close lifecycle', () => {
     it('calls the callback once when several sockets are refused', async () => {
       await server.close();

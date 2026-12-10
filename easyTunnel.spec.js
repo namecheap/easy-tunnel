@@ -34,10 +34,6 @@ describe('localtunnel', () => {
     });
   });
 
-  beforeEach(() => {
-    process.env.NODE_TLS_REJECT_UNAUTHORIZED = 1;
-  });
-
   after(() => {
     testServer.close();
     nock.restore();
@@ -163,7 +159,10 @@ describe('localtunnel', () => {
 
   it('should connect to tls tunnel', async () => {
     const maxSockets = 8;
-    nock(fakeHost).get('/?new').reply(200, {
+    // The fixture certificate is for `localhost` and signed by the fixture CA: trust it with tunnel_ca
+    // instead of turning certificate checks off for the whole process.
+    const tlsHost = 'https://localhost';
+    nock(tlsHost).get('/?new').reply(200, {
       id: 'test',
       port: tunnelPort,
       max_conn_count: maxSockets,
@@ -179,8 +178,7 @@ describe('localtunnel', () => {
     remoteSocket.listen(tunnelPort);
     let connectedSockets = 0;
     remoteSocket.on('secureConnection', () => (connectedSockets += 1));
-    process.env.NODE_TLS_REJECT_UNAUTHORIZED = 0;
-    const tunnel = await easyTunnel({ port: fakePort, host: fakeHost });
+    const tunnel = await easyTunnel({ port: fakePort, host: tlsHost, tunnel_ca: './fixtures/tls/ca-crt.pem' });
     await setTimeout(1000);
     expect(connectedSockets).equals(maxSockets);
     tunnel.close();

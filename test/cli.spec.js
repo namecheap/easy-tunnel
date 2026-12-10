@@ -100,6 +100,8 @@ describe('CLI (bin/et.js)', () => {
       '--open',
       '--print-requests',
       '--request-secure-tunnel',
+      '--require-secure-tunnel',
+      '--tunnel-ca',
       '--local-max-retries',
       '--connect-timeout',
       '--idle-timeout',
@@ -212,6 +214,45 @@ describe('CLI (bin/et.js)', () => {
         await cli.ready;
         await cli.waitForStderr(/not opening the tunnel url: it is not an http or https url/);
       });
+    });
+
+    it('warns when --secure is not granted', async () => {
+      server = await startFakeTunnelServer();
+      cli = startCli(['--port', String(local.port), '--host', server.apiUrl, '--secure'], /your url is: /);
+      await cli.ready;
+      await cli.waitForStderr(
+        /warning: the tunnel server did not provide a secure tunnel; traffic to the server is not encrypted/,
+      );
+      expect(cli.output()).to.contain('your url is: http://fake.tunnel.test');
+    });
+
+    it('fails with --require-secure-tunnel when the server is not secure', async () => {
+      server = await startFakeTunnelServer();
+      const { code, stderr } = await runCli([
+        '--port',
+        String(local.port),
+        '--host',
+        server.apiUrl,
+        '--require-secure-tunnel',
+      ]);
+      expect(code).to.equal(1);
+      expect(stderr.trim()).to.equal('error: the tunnel server did not provide a secure tunnel');
+      expect(server.apiRequests).to.deep.equal(['/?new&secureTunnel']);
+    });
+
+    it('passes --tunnel-ca to the tunnel', async () => {
+      server = await startFakeTunnelServer();
+      const missing = '/nonexistent/tunnel-ca.pem';
+      const { code, stderr } = await runCli([
+        '--port',
+        String(local.port),
+        '--host',
+        server.apiUrl,
+        '--tunnel-ca',
+        missing,
+      ]);
+      expect(code).to.equal(1);
+      expect(stderr.trim()).to.equal(`error: cannot read tunnel_ca: ${missing}`);
     });
 
     it('prints requests with --print-requests', async () => {

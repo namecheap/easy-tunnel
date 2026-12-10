@@ -10,7 +10,10 @@ async function promiseForms(): Promise<void> {
   const id: string = b.clientId;
   const cached: string | undefined = c.cachedUrl;
   const closed: boolean = c.closed;
-  void [url, id, cached, closed];
+  const secure: boolean = c.secure;
+  // @ts-expect-error secure is read-only
+  c.secure = true;
+  void [url, id, cached, closed, secure];
 
   a.on('request', (info: RequestInfo) => info.method + info.path);
   a.on('url', (u: string) => u);
@@ -29,6 +32,8 @@ function callbackForms(): void {
     local_ca: 'ca.pem',
     allow_invalid_cert: false,
     request_secure_tunnel: true,
+    require_secure_tunnel: true,
+    tunnel_ca: 'tunnel-ca.pem',
     local_max_retries: 5,
     local_reconnect_delay: 500,
     connect_timeout: 5000,

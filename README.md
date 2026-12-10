@@ -57,25 +57,27 @@ Press Ctrl+C to close the tunnel.
 
 ### Options
 
-| Option                                | Default                 | Description                                                                        |
-| ------------------------------------- | ----------------------- | ---------------------------------------------------------------------------------- |
-| `-p`, `--port`                        | (required)              | Local HTTP server port.                                                            |
-| `-h`, `--host`                        | `http://localhost:8087` | Tunnel server URL.                                                                 |
-| `-s`, `--subdomain`                   | random                  | Request this subdomain. The server can assign another one.                         |
-| `-l`, `--local-host`                  | `localhost`             | Send traffic to this host instead of `localhost`, and set the `Host` header to it. |
-| `--local-https`                       | `false`                 | The local server uses HTTPS.                                                       |
-| `--local-cert`                        |                         | Path to the certificate PEM file for the local HTTPS server.                       |
-| `--local-key`                         |                         | Path to the certificate key file for the local HTTPS server.                       |
-| `--local-ca`                          |                         | Path to the certificate authority file for self-signed certificates.               |
-| `--allow-invalid-cert`                | `false`                 | Do not check the certificate of the local HTTPS server. Ignores cert, key and CA.  |
-| `-o`, `--open`                        |                         | Open the tunnel URL in your browser.                                               |
-| `--print-requests`                    | `false`                 | Print the method and path of each request.                                         |
-| `--secure`, `--request-secure-tunnel` | `false`                 | Ask the server for a TLS connection between client and server, if it supports one. |
-| `--local-max-retries`                 | `Infinity`              | Number of reconnect attempts when the local server is down.                        |
-| `--connect-timeout`                   | `10000`                 | Timeout in milliseconds for the server request and for the first tunnel socket.    |
-| `--idle-timeout`                      | `15000`                 | Close an idle tunnel socket after this many milliseconds.                          |
-| `--help`                              |                         | Show help.                                                                         |
-| `--version`                           |                         | Show the version.                                                                  |
+| Option                                | Default                 | Description                                                                                                                                         |
+| ------------------------------------- | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `-p`, `--port`                        | (required)              | Local HTTP server port.                                                                                                                             |
+| `-h`, `--host`                        | `http://localhost:8087` | Tunnel server URL.                                                                                                                                  |
+| `-s`, `--subdomain`                   | random                  | Request this subdomain. The server can assign another one.                                                                                          |
+| `-l`, `--local-host`                  | `localhost`             | Send traffic to this host instead of `localhost`, and set the `Host` header to it.                                                                  |
+| `--local-https`                       | `false`                 | The local server uses HTTPS.                                                                                                                        |
+| `--local-cert`                        |                         | Path to the certificate PEM file for the local HTTPS server.                                                                                        |
+| `--local-key`                         |                         | Path to the certificate key file for the local HTTPS server.                                                                                        |
+| `--local-ca`                          |                         | Path to the certificate authority file for self-signed certificates.                                                                                |
+| `--allow-invalid-cert`                | `false`                 | Do not check the certificate of the local HTTPS server. Ignores cert, key and CA.                                                                   |
+| `-o`, `--open`                        |                         | Open the tunnel URL in your browser.                                                                                                                |
+| `--print-requests`                    | `false`                 | Print the method and path of each request.                                                                                                          |
+| `--secure`, `--request-secure-tunnel` | `false`                 | Ask the server for a TLS connection between client and server. If the server does not provide one, `et` prints a warning and continues unencrypted. |
+| `--require-secure-tunnel`             | `false`                 | Like `--secure`, but exit with an error when the server does not provide TLS.                                                                       |
+| `--tunnel-ca`                         |                         | Path to a CA file for the tunnel server certificate, for a private CA.                                                                              |
+| `--local-max-retries`                 | `Infinity`              | Number of reconnect attempts when the local server is down.                                                                                         |
+| `--connect-timeout`                   | `10000`                 | Timeout in milliseconds for the server request and for the first tunnel socket.                                                                     |
+| `--idle-timeout`                      | `15000`                 | Close an idle tunnel socket after this many milliseconds.                                                                                           |
+| `--help`                              |                         | Show help.                                                                                                                                          |
+| `--version`                           |                         | Show the version.                                                                                                                                   |
 
 ### Environment variables
 
@@ -138,7 +140,9 @@ import easyTunnel, { Tunnel, BootstrapOpts } from '@namecheap/easy-tunnel';
 - `local_ca` (string) Path to the certificate authority file that signed the local server's certificate, for example a private or self-signed CA. Works alone, without `local_cert` and `local_key`.
 - `allow_invalid_cert` (boolean) Do not check the certificate of the local HTTPS server (ignores the cert, key and CA options).
 
-- `request_secure_tunnel` (boolean) Ask the server for a TLS connection between client and server. The server decides; see `is_tunnel_secure` in its response.
+- `request_secure_tunnel` (boolean) Ask the server for a TLS connection between client and server. The server decides; when it has no certificate, the tunnel is plain TCP and `tunnel.secure` is `false`.
+- `require_secure_tunnel` (boolean) Like `request_secure_tunnel`, but the open fails with `the tunnel server did not provide a secure tunnel` when the server does not provide TLS.
+- `tunnel_ca` (string) Path to a CA file that signed the tunnel server's certificate, for a private CA. It replaces Node.js's default trusted CAs for this connection; without it, the default CAs are used. The certificate is checked against the host name in `host`, also when the server answers with an IP address.
 - `local_max_retries` (number) Number of reconnect attempts to the local server, for each tunnel socket, when the local server is down. The count starts again after each successful connection. Default: `Infinity`. When one socket has used them up, the tunnel emits `error` with `Local server unreachable` once and then closes, so the tunnel server releases the tunnel. An error during a request (for example a reset connection) is not a retry: that tunnel socket is simply replaced.
 - `local_reconnect_delay` (number) Milliseconds between reconnect attempts to the local server. Default: `1000`.
 - `connect_timeout` (number) Milliseconds. Timeout for the request to the tunnel server, and time allowed without any open tunnel socket before the tunnel fails with `Tunnel timed out`. Default: `10000`. A closed socket is reopened after 1 second, so use more than `1000`.
@@ -166,6 +170,8 @@ Errors you can get:
 | message                                                                                    | cause                                                                                                      |
 | ------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
 | `connection refused: <host>:<port> (check your firewall settings)`                         | the client cannot open a tunnel socket to the server                                                       |
+| `TLS connection to the tunnel server failed: <reason>`                                     | the tunnel server certificate is not trusted or not valid for the host name in `host`                      |
+| `the tunnel server did not provide a secure tunnel`                                        | `require_secure_tunnel` is set and the server answered without TLS                                         |
 | `Local server unreachable`                                                                 | the local server stayed down for `local_max_retries` attempts of one tunnel socket; the tunnel then closes |
 | `Tunnel timed out`                                                                         | no tunnel socket was open for `connect_timeout` milliseconds                                               |
 | `timeout of <n>ms exceeded`                                                                | the tunnel server did not answer the first request within `connect_timeout`                                |
@@ -176,13 +182,14 @@ Errors you can get:
 
 The `tunnel` instance has the following properties and methods
 
-| name      | type     | description                                       |
-| --------- | -------- | ------------------------------------------------- |
-| url       | string   | public URL assigned by the server                 |
-| clientId  | string   | tunnel id assigned by the server                  |
-| cachedUrl | string   | set only by servers that support resource caching |
-| closed    | boolean  | `true` after `close()`                            |
-| close()   | function | close the tunnel; calling it again does nothing   |
+| name      | type     | description                                                          |
+| --------- | -------- | -------------------------------------------------------------------- |
+| url       | string   | public URL assigned by the server                                    |
+| clientId  | string   | tunnel id assigned by the server                                     |
+| cachedUrl | string   | set only by servers that support resource caching                    |
+| closed    | boolean  | `true` after `close()`                                               |
+| secure    | boolean  | `true` only when the sockets to the tunnel server use TLS; read-only |
+| close()   | function | close the tunnel; calling it again does nothing                      |
 
 After `close()` the tunnel emits no event, opens no socket and keeps no timer, so the process can exit.
 

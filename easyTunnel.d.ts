@@ -14,6 +14,8 @@ export declare interface Tunnel extends EventEmitter {
   cachedUrl?: string;
   /** `true` after `close()` was called. */
   closed: boolean;
+  /** `true` only when the sockets to the tunnel server use TLS. */
+  readonly secure: boolean;
   close(): void;
 
   on(event: 'url', listener: (url: string) => void): this;
@@ -42,7 +44,12 @@ export declare interface BootstrapOpts {
   /** Path to the CA that signed the local server's certificate; works alone. */
   local_ca?: string;
   allow_invalid_cert?: boolean;
+  /** Ask the server for a TLS tunnel; the server decides, see `secure`. */
   request_secure_tunnel?: boolean;
+  /** Fail the open when the server does not provide a TLS tunnel. Implies `request_secure_tunnel`. */
+  require_secure_tunnel?: boolean;
+  /** Path to a CA file for the tunnel server certificate, for a private CA. */
+  tunnel_ca?: string;
   /** Default: `Infinity`. */
   local_max_retries?: number;
   /** Milliseconds. Default: `1000`. */

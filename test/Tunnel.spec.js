@@ -84,6 +84,7 @@ describe('Tunnel', () => {
         local_host: 'app.local',
         local_https: true,
         local_tls: { ca: Buffer.from('ca') },
+        tunnel_ca: undefined,
         allow_invalid_cert: true,
         is_tunnel_secure: true,
         local_max_retries: 3,
