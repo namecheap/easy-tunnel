@@ -66,7 +66,20 @@ describe('validateOptions', () => {
       expect(validateOptions(valid({ host: 'http://server//' })).host).to.equal('http://server');
     });
 
-    ['127.0.0.1:8087', 'localhost:8087', 'ftp://tunnel.example', 'tunnel.example', 42].forEach(host => {
+    it('trims spaces and keeps a path', () => {
+      expect(validateOptions(valid({ host: ' http://x/ ' })).host).to.equal('http://x');
+      expect(validateOptions(valid({ host: 'https://x.example/tunnel/' })).host).to.equal('https://x.example/tunnel');
+    });
+
+    [
+      '127.0.0.1:8087',
+      'localhost:8087',
+      'ftp://tunnel.example',
+      'tunnel.example',
+      42,
+      'http://x?y=1',
+      'http://x/#a',
+    ].forEach(host => {
       it(`rejects ${JSON.stringify(host)}`, () => {
         expect(message(() => validateOptions(valid({ host })))).to.equal(
           'host must be an http or https URL, for example https://tunnel.example',

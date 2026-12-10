@@ -75,6 +75,8 @@ const { argv } = yargs
     default: 15_000,
   })
   .require('port')
+  // Number() turns 'Infinity' into Infinity, the default of --local-max-retries.
+  .number('local-max-retries')
   .boolean('local-https')
   .boolean('allow-invalid-cert')
   .boolean('print-requests')

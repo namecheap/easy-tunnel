@@ -346,6 +346,71 @@ describe('easyTunnel (no external server)', () => {
       }
     });
 
+    ['local_key', 'local_ca'].forEach(name => {
+      it(`fails open() with a clear error when ${name} cannot be read`, async () => {
+        const missing = fixture(`missing-${name}.pem`);
+        const err = await easyTunnel({
+          port: local.port,
+          host: server.apiUrl,
+          local_https: true,
+          local_cert: fixture('client-crt.pem'),
+          local_key: fixture('client-key.pem'),
+          [name]: missing,
+        }).catch(e => e);
+        expect(err.message).to.equal(`cannot read ${name}: ${missing}`);
+        expect(server.apiRequests).to.have.length(0);
+      });
+    });
+
+    it('reads the certificate files once per tunnel, not per connection', async () => {
+      await server.close();
+      server = await startFakeTunnelServer({ maxConn: 3 });
+      https = await startHttpsServer({
+        requestCert: true,
+        rejectUnauthorized: true,
+        ca: fs.readFileSync(fixture('ca-crt.pem')),
+      });
+      const realReadFile = fs.promises.readFile;
+      const reads = [];
+      fs.promises.readFile = (file, ...rest) => {
+        reads.push(path.basename(String(file)));
+        return realReadFile.call(fs.promises, file, ...rest);
+      };
+      try {
+        tunnel = await easyTunnel({
+          port: https.address().port,
+          host: server.apiUrl,
+          local_https: true,
+          local_cert: fixture('client-crt.pem'),
+          local_key: fixture('client-key.pem'),
+          local_ca: fixture('ca-crt.pem'),
+        });
+        for (let i = 0; i < 3; i += 1) {
+          expect(await sendThroughTunnel(await server.socket(i))).to.contain('TLS client-authorized');
+        }
+      } finally {
+        fs.promises.readFile = realReadFile;
+      }
+      expect(reads.sort()).to.deep.equal(['ca-crt.pem', 'client-crt.pem', 'client-key.pem']);
+    });
+
+    it('calls back once and sends no request when closed while the files are read', async () => {
+      const calls = [];
+      tunnel = easyTunnel(
+        {
+          port: local.port,
+          host: server.apiUrl,
+          local_https: true,
+          local_ca: fixture('ca-crt.pem'),
+        },
+        e => calls.push(e),
+      );
+      tunnel.close();
+      await new Promise(resolve => setTimeout(resolve, 100));
+      expect(calls.map(e => e.message)).to.deep.equal(['Tunnel closed before it was opened']);
+      expect(server.apiRequests).to.have.length(0);
+    });
+
     it('does not crash with local_https and no certificate options', async () => {
       // The fixture CA is not in the default trust store, so the local TLS connection fails.
       https = await startHttpsServer();

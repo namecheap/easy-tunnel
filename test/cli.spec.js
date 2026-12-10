@@ -125,6 +125,15 @@ describe('CLI (bin/et.js)', () => {
   });
 
   describe('with a tunnel server', () => {
+    it('accepts --local-max-retries Infinity', async () => {
+      server = await startFakeTunnelServer();
+      cli = startCli(
+        ['--port', String(local.port), '--host', server.apiUrl, '--local-max-retries', 'Infinity'],
+        /your url is: /,
+      );
+      await cli.ready;
+    });
+
     let server;
     let local;
     let cli;

@@ -27,15 +27,19 @@ export declare interface Tunnel extends EventEmitter {
 }
 
 export declare interface BootstrapOpts {
-  /** Local port to expose. */
+  /** Local port to expose: an integer from 1 to 65535. */
   port: number;
-  /** Tunnel server URL. Default: `http://localhost:8087`. */
+  /** Tunnel server URL with http:// or https://, no query. Default: `http://localhost:8087`. */
   host?: string;
+  /** 4 to 65 characters: lower-case letters, digits and hyphens, no hyphen at the start or end. */
   subdomain?: string;
   local_host?: string;
   local_https?: boolean;
+  /** Path to a client certificate for the local HTTPS server; give it together with `local_key`. */
   local_cert?: string;
+  /** Path to the key of `local_cert`. */
   local_key?: string;
+  /** Path to the CA that signed the local server's certificate; works alone. */
   local_ca?: string;
   allow_invalid_cert?: boolean;
   request_secure_tunnel?: boolean;
