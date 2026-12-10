@@ -31,6 +31,25 @@ describe('package entry', () => {
       expect(pkg.scripts['test:unit']).not.to.contain('--exit');
     });
 
+    it('npm run check runs the linter', () => {
+      expect(pkg.scripts.lint).to.equal('eslint .');
+      expect(pkg.scripts.check).to.contain('npm run lint');
+    });
+
+    it('the source has no eslint-disable for a whole file', () => {
+      const fs = require('fs');
+      const root = path.join(__dirname, '..');
+      const files = [
+        ...fs.readdirSync(root).filter(f => f.endsWith('.js')),
+        ...fs.readdirSync(path.join(root, 'lib')).map(f => `lib/${f}`),
+        ...fs.readdirSync(path.join(root, 'bin')).map(f => `bin/${f}`),
+      ];
+      const disabled = files.filter(f =>
+        /^\s*(#!.*\n)?\s*\/\*\s*eslint-disable/.test(fs.readFileSync(path.join(root, f), 'utf8')),
+      );
+      expect(disabled).to.deep.equal([]);
+    });
+
     it('npm run check enforces the coverage limits', () => {
       expect(pkg.scripts.check).to.contain('npm run coverage:unit');
     });

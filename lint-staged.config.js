@@ -2,5 +2,6 @@
  * @type {import('lint-staged').Config}
  */
 module.exports = {
-  '*': 'prettier --ignore-unknown --write',
+  '*.js': ['eslint --fix', 'prettier --write'],
+  '!(*.js)': 'prettier --ignore-unknown --write',
 };

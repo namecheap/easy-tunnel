@@ -12,11 +12,11 @@ npm ci
 
 `npm ci` also installs the Git hooks (husky):
 
-| hook         | runs                                     | purpose                                                                         |
-| ------------ | ---------------------------------------- | ------------------------------------------------------------------------------- |
-| `pre-commit` | `lint-staged` (prettier on staged files) | formatting                                                                      |
-| `commit-msg` | `commitlint`                             | [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) messages |
-| `pre-push`   | `npm run check`                          | format check, type check and unit tests (about 10 s)                            |
+| hook         | runs                                                        | purpose                                                                         |
+| ------------ | ----------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `pre-commit` | `lint-staged` (`eslint --fix` and prettier on staged files) | lint, formatting                                                                |
+| `commit-msg` | `commitlint`                                                | [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) messages |
+| `pre-push`   | `npm run check`                                             | format check, type check and unit tests (about 10 s)                            |
 
 ## Project layout
 
@@ -31,6 +31,10 @@ npm ci
 | `server.js`                    | local test backend for manual tests (`npm run dev`)                |
 | `test/`                        | unit tests; no network and no tunnel server needed                 |
 | `easyTunnel.spec.js`           | integration tests; need mytunnel-server on port 8087               |
+
+## Lint
+
+`npm run lint` runs [ESLint](https://eslint.org/) with `eslint.config.js`: the recommended rules plus `no-unused-vars`, `no-shadow`, `consistent-return`, `eqeqeq`, `no-var`, `prefer-const`, `no-throw-literal` and `no-useless-catch`, all as errors. `eslint-config-prettier` turns off the rules that Prettier handles. CI and `npm run check` fail on any finding. Disable a rule only for one line (`// eslint-disable-next-line <rule>`) with a reason, never for a whole file.
 
 ## Tests
 
@@ -95,7 +99,7 @@ Debug logs of the library: `DEBUG=mytunnel:* et --port 3000`.
 
 ## Before you open a pull request
 
-1. `npm run check` passes (the `pre-push` hook runs it): formatting, types, and the unit tests with the coverage limits.
+1. `npm run check` passes (the `pre-push` hook runs it): formatting, ESLint (`npm run lint`), types, and the unit tests with the coverage limits.
 2. With mytunnel-server running: `npm run coverage` passes, and coverage of the files you changed does not go down.
 3. A bug fix has a test that fails without the fix.
 4. A change to options, events or errors also updates `README.md`, `easyTunnel.d.ts`, the type tests in `test/types/` and, for the CLI, `bin/et.js` and `test/cli.spec.js`.
