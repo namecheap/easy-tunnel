@@ -78,6 +78,11 @@ describe('Tunnel', () => {
       });
     });
 
+    it('takes remote_host from an IPv6 host URL without brackets', () => {
+      const info = new Tunnel({ port: 3000, host: 'http://[::1]:8087' })._getInfo({ id: 'abc', port: 4000, url: 'u' });
+      expect(info.remote_host).to.equal('::1');
+    });
+
     it('defaults to one connection and a 15 s idle timeout', () => {
       const info = new Tunnel({ port: 3000 })._getInfo({ id: 'abc', port: 4000, url: 'u' });
       expect(info.max_conn).to.equal(1);
