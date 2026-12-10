@@ -114,6 +114,8 @@ async function startEchoServer() {
       body += chunk;
     });
     req.on('end', () => {
+      // Plain text, so that the echoed request data is never served as HTML.
+      res.setHeader('content-type', 'text/plain; charset=utf-8');
       res.end(`${req.method} ${req.url} host=${req.headers.host} body=${body}`);
     });
   });
