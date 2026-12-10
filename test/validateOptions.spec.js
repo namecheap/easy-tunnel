@@ -129,6 +129,24 @@ describe('validateOptions', () => {
     });
   });
 
+  describe('max_conn', () => {
+    it('defaults to 10', () => {
+      expect(validateOptions(valid()).max_conn).to.equal(10);
+    });
+
+    it('accepts a positive integer', () => {
+      expect(validateOptions(valid({ max_conn: 3 })).max_conn).to.equal(3);
+    });
+
+    [0, -1, 1.5, Infinity, '3'].forEach(value => {
+      it(`rejects ${String(value)}`, () => {
+        expect(message(() => validateOptions(valid({ max_conn: value })))).to.equal(
+          'max_conn must be an integer of 1 or more',
+        );
+      });
+    });
+  });
+
   describe('local_max_retries', () => {
     [0, 5, Infinity].forEach(value => {
       it(`accepts ${value}`, () => {

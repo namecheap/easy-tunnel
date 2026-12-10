@@ -107,6 +107,75 @@ describe('Tunnel', () => {
     });
   });
 
+  describe('server answer validation', () => {
+    let server;
+
+    afterEach(async () => {
+      if (server) await server.close();
+      server = undefined;
+    });
+
+    const rejects = async (serverOptions, message) => {
+      server = await startFakeTunnelServer(serverOptions);
+      const err = await openTunnel(new Tunnel({ port: 3000, host: server.apiUrl })).catch(e => e);
+      expect(err).to.be.instanceOf(Error);
+      expect(err.message).to.equal(message);
+      expect(server.sockets).to.have.length(0);
+    };
+
+    [
+      ['missing url', { body: { url: undefined } }, 'url'],
+      ['url file:///etc/passwd', { body: { url: 'file:///etc/passwd' } }, 'url'],
+      ['missing port', { body: { port: undefined } }, 'port'],
+      ['port 0', { body: { port: 0 } }, 'port'],
+      ['port 99999', { body: { port: 99999 } }, 'port'],
+      ["port 'abc'", { body: { port: 'abc' } }, 'port'],
+      ['missing id', { body: { id: undefined } }, 'id'],
+      ['empty ip', { body: { ip: '' } }, 'ip'],
+      ['max_conn_count -1', { body: { max_conn_count: -1 } }, 'max_conn_count'],
+      ["max_conn_count 'x'", { body: { max_conn_count: 'x' } }, 'max_conn_count'],
+    ].forEach(([what, serverOptions, field]) => {
+      it(`rejects ${what}`, () => rejects(serverOptions, `invalid answer from the tunnel server: ${field}`));
+    });
+
+    it('rejects a null body', () => rejects({ rawBody: 'null' }, 'invalid answer from the tunnel server'));
+
+    it('rejects a body that is not JSON', () =>
+      rejects({ rawBody: '<html>proxy error</html>' }, 'invalid answer from the tunnel server'));
+
+    it('uses 1 connection when max_conn_count is missing', async () => {
+      server = await startFakeTunnelServer({ body: { max_conn_count: undefined } });
+      const tunnel = await openTunnel(new Tunnel({ port: await getClosedPort(), host: server.apiUrl }));
+      try {
+        await server.socket(0);
+        await new Promise(resolve => setTimeout(resolve, 100));
+        expect(server.sockets).to.have.length(1);
+      } finally {
+        tunnel.close();
+      }
+    });
+
+    it('accepts an answer with ip null and connects to the host of the server url', async () => {
+      server = await startFakeTunnelServer({ body: { ip: null } });
+      const tunnel = await openTunnel(new Tunnel({ port: await getClosedPort(), host: server.apiUrl }));
+      try {
+        await server.socket(0);
+      } finally {
+        tunnel.close();
+      }
+    });
+
+    it('ignores a cached_url that is not an http(s) url', async () => {
+      server = await startFakeTunnelServer({ body: { cached_url: 'javascript:alert(1)' } });
+      const tunnel = await openTunnel(new Tunnel({ port: await getClosedPort(), host: server.apiUrl }));
+      try {
+        expect(tunnel).not.to.have.property('cachedUrl');
+      } finally {
+        tunnel.close();
+      }
+    });
+  });
+
   describe('server request', () => {
     let server;
     let tunnel;

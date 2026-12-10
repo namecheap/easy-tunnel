@@ -163,6 +163,24 @@ describe('easyTunnel (no external server)', () => {
       expect(server.sockets).to.have.length(4);
     });
 
+    it('opens at most max_conn sockets', async () => {
+      await server.close();
+      server = await startFakeTunnelServer({ maxConn: 50 });
+      tunnel = await easyTunnel({ port: local.port, host: server.apiUrl });
+      await server.socket(9);
+      await new Promise(resolve => setTimeout(resolve, 200));
+      expect(server.sockets).to.have.length(10);
+    });
+
+    it('opens at most the max_conn that is passed', async () => {
+      await server.close();
+      server = await startFakeTunnelServer({ maxConn: 50 });
+      tunnel = await easyTunnel({ port: local.port, host: server.apiUrl, max_conn: 3 });
+      await server.socket(2);
+      await new Promise(resolve => setTimeout(resolve, 200));
+      expect(server.sockets).to.have.length(3);
+    });
+
     it('raises the max listener count to fit all sockets', async () => {
       await server.close();
       server = await startFakeTunnelServer({ maxConn: 20 });

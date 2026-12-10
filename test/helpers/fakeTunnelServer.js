@@ -13,7 +13,14 @@ const tls = require('tls');
  *
  * Nothing leaves the machine, so tests that use it need no network and no external server.
  */
-async function startFakeTunnelServer({ maxConn = 1, status = 200, body = {}, apiDelayMs = 0, tls: tlsOptions } = {}) {
+async function startFakeTunnelServer({
+  maxConn = 1,
+  status = 200,
+  body = {},
+  rawBody,
+  apiDelayMs = 0,
+  tls: tlsOptions,
+} = {}) {
   const sockets = [];
   const apiRequests = [];
   const onSocket = socket => {
@@ -34,6 +41,12 @@ async function startFakeTunnelServer({ maxConn = 1, status = 200, body = {}, api
     apiRequests.push(req.url);
     const send = () => {
       res.writeHead(status, { 'content-type': 'application/json' });
+      // `rawBody` sends this text as it is (for example 'null' or HTML), instead of the JSON answer.
+      if (rawBody !== undefined) {
+        res.end(rawBody);
+        return;
+      }
+      // A field set to undefined in `body` is left out of the answer.
       res.end(
         JSON.stringify({
           id: 'fake',
