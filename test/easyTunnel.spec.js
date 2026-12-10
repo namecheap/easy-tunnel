@@ -177,7 +177,8 @@ describe('easyTunnel (no external server)', () => {
       await server.close();
       server = await startFakeTunnelServer({ maxConn: 4 });
       const port = await getClosedPort();
-      tunnel = await easyTunnel({ port, host: server.apiUrl, local_max_retries: 3, local_reconnect_delay: 50 });
+      // 3 retries 100 ms apart leave about 300 ms for the local server to start.
+      tunnel = await easyTunnel({ port, host: server.apiUrl, local_max_retries: 3, local_reconnect_delay: 100 });
       const errors = [];
       tunnel.on('error', e => errors.push(e.message));
       // All 4 sockets fail at once; the local server starts during their retries.
