@@ -15,6 +15,9 @@ const {
 } = require('./helpers/fakeTunnelServer');
 
 const waitFor = (emitter, event) => new Promise(resolve => emitter.once(event, (...args) => resolve(args)));
+// Resolves when the local server has received data on a new connection: a later write is a separate chunk.
+const localReceived = local =>
+  new Promise(resolve => local.server.once('connection', socket => socket.once('data', () => resolve())));
 
 describe('easyTunnel (no external server)', () => {
   let server;
@@ -133,6 +136,8 @@ describe('easyTunnel (no external server)', () => {
     });
 
     it('emits one request event when the body starts with text like a request line', async () => {
+      // The local connection opens with the tunnel: start waiting for its data first.
+      const received = localReceived(local);
       tunnel = await easyTunnel({ port: local.port, host: server.apiUrl });
       const events = [];
       tunnel.on('request', info => events.push(info));
@@ -145,7 +150,7 @@ describe('easyTunnel (no external server)', () => {
         socket.once('end', () => resolve(text));
       });
       socket.write('POST /real HTTP/1.1\r\nHost: fake.tunnel.test\r\nContent-Length: 22\r\nConnection: close\r\n\r\n');
-      await new Promise(resolve => setTimeout(resolve, 50));
+      await received;
       socket.write('DELETE /fake-in-body\r\n');
       expect(await response).to.contain('POST /real');
       expect(events).to.deep.equal([{ method: 'POST', path: '/real' }]);
@@ -165,14 +170,33 @@ describe('easyTunnel (no external server)', () => {
     });
 
     it('emits a request event for a request line split over two chunks', async () => {
+      // The local connection opens with the tunnel: start waiting for its data first.
+      const received = localReceived(local);
       tunnel = await easyTunnel({ port: local.port, host: server.apiUrl });
       const requestEvent = waitFor(tunnel, 'request');
       const socket = await server.socket();
       socket.write('GET /spl');
-      await new Promise(resolve => setTimeout(resolve, 20));
+      await received;
       socket.write('it HTTP/1.1\r\nHost: fake.tunnel.test\r\nConnection: close\r\n\r\n');
       const [info] = await requestEvent;
       expect(info).to.deep.equal({ method: 'GET', path: '/split' });
+    });
+
+    it('emits a request event for an 8 KiB line whose CRLF comes in the next chunk', async () => {
+      // The local connection opens with the tunnel: start waiting for its data first.
+      const received = localReceived(local);
+      tunnel = await easyTunnel({ port: local.port, host: server.apiUrl });
+      const requestEvent = waitFor(tunnel, 'request');
+      const socket = await server.socket();
+      socket.resume();
+      const target = `/${'a'.repeat(8192 - 'GET / HTTP/1.1'.length)}`;
+      const line = `GET ${target} HTTP/1.1`;
+      expect(line.length).to.equal(8192);
+      socket.write(line);
+      await received;
+      socket.write('\r\nHost: x\r\nConnection: close\r\n\r\n');
+      const [info] = await requestEvent;
+      expect(info).to.deep.equal({ method: 'GET', path: target });
     });
 
     it('emits no request event when the first line is longer than 8 KiB', async () => {
