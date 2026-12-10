@@ -133,7 +133,7 @@ import easyTunnel, { Tunnel, BootstrapOpts } from '@namecheap/easy-tunnel';
 - `port` (number) [required] The local port number to expose through easy-tunnel: an integer from 1 to 65535. A numeric string such as `'3000'` is accepted.
 - `host` (string) URL for the upstream tunnel server, with `http://` or `https://`. Default: `http://localhost:8087`. A trailing slash is removed.
 - `subdomain` (string) Request a specific subdomain on the tunnel server: 4 to 65 characters, lower-case letters, digits and hyphens, with no hyphen at the start or end. **Note:** you may not receive this name, depending on availability.
-- `local_host` (string) Proxy to this hostname instead of `localhost`. This also rewrites the `Host` header of proxied requests to this value.
+- `local_host` (string) Proxy to this hostname instead of `localhost`. This also rewrites the `Host` header of proxied requests to this value. Only the header block is changed; request bodies pass through byte for byte. Known limit: only the first request on a tunnel socket is rewritten, so later requests on a kept-alive connection keep their original `Host` header.
 - `local_https` (boolean) Tunnel to a local HTTPS server. Without the options below, its certificate is checked against Node.js's default trusted CAs and the name in `local_host` (default `localhost`).
 - `local_cert` (string) Path to a client certificate PEM file, for a local HTTPS server that asks for one. Give it together with `local_key`.
 - `local_key` (string) Path to the key file of `local_cert`.

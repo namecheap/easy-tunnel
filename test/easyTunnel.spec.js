@@ -90,6 +90,39 @@ describe('easyTunnel (no external server)', () => {
       expect(response).to.contain('GET / host=127.0.0.1 body=');
     });
 
+    it('proxies a binary body unchanged when local_host is set', async () => {
+      // A local server that answers with the hex of the body it received.
+      const hexServer = require('http').createServer((req, res) => {
+        const parts = [];
+        req.on('data', d => parts.push(d));
+        req.on('end', () => res.end(Buffer.concat(parts).toString('hex')));
+      });
+      await new Promise(resolve => hexServer.listen(0, resolve));
+      try {
+        tunnel = await easyTunnel({ port: hexServer.address().port, host: server.apiUrl, local_host: '127.0.0.1' });
+        const socket = await server.socket();
+        const response = await new Promise((resolve, reject) => {
+          const parts = [];
+          socket.on('data', d => parts.push(d));
+          socket.once('end', () => resolve(Buffer.concat(parts).toString('latin1')));
+          socket.once('error', reject);
+          socket.write(
+            Buffer.concat([
+              Buffer.from(
+                'POST /up HTTP/1.1\r\nHost: fake.tunnel.test\r\nContent-Length: 6\r\nConnection: close\r\n\r\n',
+              ),
+              Buffer.from([0xff, 0xfe, 0x80, 0x00, 0xc3, 0x28]),
+            ]),
+          );
+        });
+        expect(response).to.match(/^HTTP\/1\.1 200 OK/);
+        expect(response.endsWith('fffe8000c328')).to.equal(true);
+      } finally {
+        hexServer.closeAllConnections();
+        await new Promise(resolve => hexServer.close(resolve));
+      }
+    });
+
     it('emits a request event with method and path', async () => {
       tunnel = await easyTunnel({ port: local.port, host: server.apiUrl });
       const requestEvent = waitFor(tunnel, 'request');
