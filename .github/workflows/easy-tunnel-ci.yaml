@@ -26,6 +26,10 @@ jobs:
       - if: github.event_name == 'pull_request'
         name: Lint commit messages
         run: npx commitlint --from ${{ github.event.pull_request.head.sha }}~${{ github.event.pull_request.commits }} --to ${{ github.event.pull_request.head.sha }} --verbose
+      - name: Check formatting
+        run: npm run format:check
+      - name: Check TypeScript declarations
+        run: npm run typecheck
       - name: Checkout server
         uses: actions/checkout@v4
         with:
@@ -38,7 +42,8 @@ jobs:
           npm run dev &
           npx -y wait-on tcp:127.0.0.1:8087 --log
         working-directory: server
-      - run: npm test
+      - name: Run all tests with coverage
+        run: npm run coverage
   publish:
     name: 'Publish'
     needs: build

@@ -1,0 +1,5 @@
+coverage/
+package-lock.json
+CHANGELOG.md
+fixtures/
+tmp/

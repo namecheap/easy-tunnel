@@ -4,10 +4,16 @@ easy-tunnel exposes your localhost to the world for easy testing and sharing! No
 
 Great for working with browser testing tools like browserling or external api callback services like twilio which require a public url for callbacks.
 
+easy-tunnel is the client. It needs a tunnel server, such as [mytunnel-server](https://github.com/namecheap/mytunnel-server).
+
+## Requirements
+
+Node.js 20.19.0 or later.
+
 ## Quickstart
 
 ```
-npx @namecheap/easy-tunnel --port 8000
+npx @namecheap/easy-tunnel --port 8000 --host https://your-tunnel-server.example
 ```
 
 ## Installation
@@ -21,7 +27,7 @@ npm install -g @namecheap/easy-tunnel
 ### As a dependency in your project
 
 ```
-yarn add @namecheap/easy-tunnel
+npm install @namecheap/easy-tunnel
 ```
 
 ## CLI usage
@@ -36,72 +42,124 @@ Thats it! It will connect to the tunnel server, setup the tunnel, and tell you w
 
 You can restart your local server all you want, `et` is smart enough to detect this and reconnect once it is back.
 
-### Arguments
+### Options
 
-Below are some common arguments. See `et --help` for additional arguments
+| Option                                | Default                 | Description                                                                        |
+| ------------------------------------- | ----------------------- | ---------------------------------------------------------------------------------- |
+| `-p`, `--port`                        | (required)              | Local HTTP server port.                                                            |
+| `-h`, `--host`                        | `http://localhost:8087` | Tunnel server URL.                                                                 |
+| `-s`, `--subdomain`                   | random                  | Request this subdomain. The server can assign another one.                         |
+| `-l`, `--local-host`                  | `localhost`             | Send traffic to this host instead of `localhost`, and set the `Host` header to it. |
+| `--local-https`                       | `false`                 | The local server uses HTTPS.                                                       |
+| `--local-cert`                        |                         | Path to the certificate PEM file for the local HTTPS server.                       |
+| `--local-key`                         |                         | Path to the certificate key file for the local HTTPS server.                       |
+| `--local-ca`                          |                         | Path to the certificate authority file for self-signed certificates.               |
+| `--allow-invalid-cert`                | `false`                 | Do not check the certificate of the local HTTPS server. Ignores cert, key and CA.  |
+| `-o`, `--open`                        |                         | Open the tunnel URL in your browser.                                               |
+| `--print-requests`                    | `false`                 | Print the method and path of each request.                                         |
+| `--secure`, `--request-secure-tunnel` | `false`                 | Ask the server for a TLS connection between client and server, if it supports one. |
+| `--local-max-retries`                 | `Infinity`              | Number of reconnect attempts when the local server is down.                        |
+| `--connect-timeout`                   | `10000`                 | Timeout in milliseconds for the server request and for the first tunnel socket.    |
+| `--idle-timeout`                      | `15000`                 | Close an idle tunnel socket after this many milliseconds.                          |
+| `--help`                              |                         | Show help.                                                                         |
+| `--version`                           |                         | Show the version.                                                                  |
 
-- `--subdomain` request a named subdomain on the easy-tunnel server (default is random characters)
-- `--local-host` proxy to a hostname other than localhost
+### Environment variables
 
-You may also specify arguments via env variables. E.x.
+Every option can also come from an environment variable with the same name in upper case, with `_` for `-`. For example:
 
 ```
 PORT=3000 et
+LOCAL_HOST=127.0.0.1 PORT=3000 et
 ```
+
+**Note:** this includes `HOST`. If your shell sets `HOST` to something other than a tunnel server URL, pass `--host` explicitly.
 
 ## API
 
 The easy-tunnel client is also usable through an API (for test integration, automation, etc)
 
-### easy-tunnel(port [,options][,callback])
+### easyTunnel(port [,options][,callback])
 
-Creates a new easy-tunnel to the specified local `port`. Will return a Promise that resolves once you have been assigned a public localtunnel url. `options` can be used to request a specific `subdomain`. A `callback` function can be passed, in which case it won't return a Promise. This exists for backwards compatibility with the old Node-style callback API. You may also pass a single options object with `port` as a property.
+### easyTunnel(options [,callback])
+
+Creates a new tunnel to the local `port`. Without a callback it returns a Promise that resolves with the tunnel once the first tunnel socket is open. With a Node-style callback it returns the tunnel object at once and calls `callback(err, tunnel)` later.
 
 ```js
 const easyTunnel = require('@namecheap/easy-tunnel');
 
 (async () => {
-  const tunnel = await easyTunnel({ port: 3000 });
+  const tunnel = await easyTunnel({ port: 3000, host: 'https://your-tunnel-server.example' });
 
   // the assigned public url for your tunnel
-  // i.e. https://abcdefgjhij.localtunnel.me
-  tunnel.url;
+  console.log(tunnel.url);
 
+  tunnel.on('request', info => console.log(info.method, info.path));
+  tunnel.on('error', err => console.error(err));
   tunnel.on('close', () => {
     // tunnels are closed
   });
+
+  // later
+  tunnel.close();
 })();
+```
+
+TypeScript declarations are included (`easyTunnel.d.ts`):
+
+```ts
+import easyTunnel, { Tunnel, BootstrapOpts } from '@namecheap/easy-tunnel';
 ```
 
 #### options
 
 - `port` (number) [required] The local port number to expose through easy-tunnel.
-- `subdomain` (string) Request a specific subdomain on the proxy server. **Note** You may not actually receive this name depending on availability.
-- `host` (string) URL for the upstream proxy server. Defaults to `http://localhost:8087`.
-- `local_host` (string) Proxy to this hostname instead of `localhost`. This will also cause the `Host` header to be re-written to this value in proxied requests.
-- `local_https` (boolean) Enable tunneling to local HTTPS server.
-- `local_cert` (string) Path to certificate PEM file for local HTTPS server.
-- `local_key` (string) Path to certificate key file for local HTTPS server.
-- `local_ca` (string) Path to certificate authority file for self-signed certificates.
-- `allow_invalid_cert` (boolean) Disable certificate checks for your local HTTPS server (ignore cert/key/ca options).
+- `host` (string) URL for the upstream tunnel server. Default: `http://localhost:8087`.
+- `subdomain` (string) Request a specific subdomain on the tunnel server. **Note:** you may not receive this name, depending on availability.
+- `local_host` (string) Proxy to this hostname instead of `localhost`. This also rewrites the `Host` header of proxied requests to this value.
+- `local_https` (boolean) Tunnel to a local HTTPS server.
+- `local_cert` (string) Path to the certificate PEM file for the local HTTPS server.
+- `local_key` (string) Path to the certificate key file for the local HTTPS server.
+- `local_ca` (string) Path to the certificate authority file for self-signed certificates.
+- `allow_invalid_cert` (boolean) Do not check the certificate of the local HTTPS server (ignores the cert, key and CA options).
+- `request_secure_tunnel` (boolean) Ask the server for a TLS connection between client and server. The server decides; see `is_tunnel_secure` in its response.
+- `local_max_retries` (number) Number of reconnect attempts when the local server is down. Default: `Infinity`. When they are used up, the tunnel emits `error` with `Local server unreachable`.
+- `local_reconnect_delay` (number) Milliseconds between reconnect attempts to the local server. Default: `1000`.
+- `connect_timeout` (number) Milliseconds. Timeout for the request to the tunnel server, and time allowed without any open tunnel socket before the tunnel fails with `Tunnel timed out`. Default: `10000`.
+- `idle_timeout` (number) Milliseconds. An idle tunnel socket is closed and replaced after this time. Default: `15000`.
 
 Refer to [tls.createSecureContext](https://nodejs.org/api/tls.html#tls_tls_createsecurecontext_options) for details on the certificate options.
 
 ### Tunnel
 
-The `tunnel` instance returned to your callback emits the following events
+The `tunnel` instance emits the following events
 
 | event   | args | description                                                                          |
 | ------- | ---- | ------------------------------------------------------------------------------------ |
+| url     | url  | fires once, when the first tunnel socket is open                                     |
 | request | info | fires when a request is processed by the tunnel, contains _method_ and _path_ fields |
 | error   | err  | fires when an error happens on the tunnel                                            |
 | close   |      | fires when the tunnel has closed                                                     |
 
-The `tunnel` instance has the following methods
+Errors you can get:
 
-| method | args | description      |
-| ------ | ---- | ---------------- |
-| close  |      | close the tunnel |
+| message                                                                                    | cause                                                                       |
+| ------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------- |
+| `connection refused: <host>:<port> (check your firewall settings)`                         | the client cannot open a tunnel socket to the server                        |
+| `Local server unreachable`                                                                 | the local server stayed down for `local_max_retries` attempts               |
+| `Tunnel timed out`                                                                         | no tunnel socket was open for `connect_timeout` milliseconds                |
+| `timeout of <n>ms exceeded`                                                                | the tunnel server did not answer the first request within `connect_timeout` |
+| the `message` from the server, or `localtunnel server returned an error, please try again` | the tunnel server refused the request                                       |
+
+The `tunnel` instance has the following properties and methods
+
+| name      | type     | description                                       |
+| --------- | -------- | ------------------------------------------------- |
+| url       | string   | public URL assigned by the server                 |
+| clientId  | string   | tunnel id assigned by the server                  |
+| cachedUrl | string   | set only by servers that support resource caching |
+| closed    | boolean  | `true` after `close()`                            |
+| close()   | function | close the tunnel                                  |
 
 ## other clients
 
@@ -119,4 +177,4 @@ MIT
 
 ## Contributing
 
-- Commit message format must follow [Conventional Commits spec](https://www.conventionalcommits.org/en/v1.0.0/)
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the development setup, the tests and the checks to run before you open a pull request.
