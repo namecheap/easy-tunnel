@@ -34,7 +34,8 @@ async function startFakeTunnelServer({
   if (tlsOptions) {
     tunnelServer.on('tlsClientError', () => {});
   }
-  await new Promise(resolve => tunnelServer.listen(0, '127.0.0.1', resolve));
+  // Tests stop this port and expect connections to it to be refused afterwards.
+  await listenOnStablePort(tunnelServer);
   const tunnelPort = tunnelServer.address().port;
 
   const apiServer = http.createServer((req, res) => {
@@ -151,13 +152,58 @@ async function startEchoServer() {
   };
 }
 
-/** Returns a TCP port on 127.0.0.1 that nothing listens on. */
+// Ports from the OS (listen on 0) and the source ports of outgoing connections lie in the ephemeral
+// range. On Linux, a connection to a free port in that range can, rarely, get the same port as its own
+// source port and connect to itself, and a later listen(0) can get a port that was just freed. Ports
+// below the ephemeral ranges of Linux (32768+) and macOS (49152+) avoid both.
+const STABLE_PORT_MIN = 20000;
+const STABLE_PORT_COUNT = 10000;
+const randomStablePort = () => STABLE_PORT_MIN + Math.floor(Math.random() * STABLE_PORT_COUNT);
+
+function isRefused(port) {
+  return new Promise(resolve => {
+    const socket = net.connect({ host: '127.0.0.1', port });
+    // A firewall that drops packets on loopback would make connect hang: give up after 1 s.
+    socket.setTimeout(1000, () => {
+      socket.destroy();
+      resolve(false);
+    });
+    socket.once('connect', () => {
+      socket.destroy();
+      resolve(false);
+    });
+    socket.once('error', err => resolve(err.code === 'ECONNREFUSED'));
+  });
+}
+
+/** Returns a TCP port on 127.0.0.1 that nothing listens on, below the ephemeral range. */
 async function getClosedPort() {
-  const server = net.createServer();
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  const { port } = server.address();
-  await new Promise(resolve => server.close(resolve));
-  return port;
+  for (let attempt = 0; attempt < 50; attempt += 1) {
+    const port = randomStablePort();
+    if (await isRefused(port)) {
+      return port;
+    }
+  }
+  throw new Error('no closed port found between 20000 and 29999');
+}
+
+/** Listens on a free port below the ephemeral range, so that the port stays refused after close(). */
+async function listenOnStablePort(server) {
+  for (let attempt = 0; attempt < 50; attempt += 1) {
+    const port = randomStablePort();
+    const ok = await new Promise((resolve, reject) => {
+      const onError = err => (err.code === 'EADDRINUSE' ? resolve(false) : reject(err));
+      server.once('error', onError);
+      server.listen(port, '127.0.0.1', () => {
+        server.removeListener('error', onError);
+        resolve(true);
+      });
+    });
+    if (ok) {
+      return;
+    }
+  }
+  throw new Error('no free port found between 20000 and 29999');
 }
 
 /**
