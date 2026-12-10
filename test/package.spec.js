@@ -22,4 +22,25 @@ describe('package entry', () => {
     // Throws when the child process exits with a code other than 0.
     execFileSync(process.execPath, ['--input-type=module', '-e', script], { stdio: 'pipe' });
   });
+
+  describe('test setup', () => {
+    const pkg = require('../package.json');
+
+    it('the unit test script does not use --exit', () => {
+      // Without --exit, a socket or timer left open makes the run hang, so leaks are seen.
+      expect(pkg.scripts['test:unit']).not.to.contain('--exit');
+    });
+
+    it('npm run check enforces the coverage limits', () => {
+      expect(pkg.scripts.check).to.contain('npm run coverage:unit');
+    });
+
+    it('c8 enforces coverage limits', () => {
+      const c8 = require('../.c8rc.json');
+      expect(c8['check-coverage']).to.equal(true);
+      ['statements', 'branches', 'functions', 'lines'].forEach(name => {
+        expect(c8[name], name).to.be.at.least(90);
+      });
+    });
+  });
 });

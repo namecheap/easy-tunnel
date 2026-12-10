@@ -42,7 +42,7 @@ There are two test levels.
 npm run test:unit
 ```
 
-**Integration tests** (`easyTunnel.spec.js`) use the real [mytunnel-server](https://github.com/namecheap/mytunnel-server) on port 8087 and the `lvh.me` domain, which resolves to 127.0.0.1. Start the server in a second terminal first:
+**Integration tests** (`easyTunnel.spec.js`) use the real [mytunnel-server](https://github.com/namecheap/mytunnel-server) on port 8087 and the `lvh.me` domain, which resolves to 127.0.0.1. CI uses the mytunnel-server commit pinned in `.github/workflows/easy-tunnel-ci.yaml`; update that SHA on purpose. Start the server in a second terminal first:
 
 ```bash
 git clone https://github.com/namecheap/mytunnel-server.git ../mytunnel-server
@@ -52,6 +52,10 @@ cd ../mytunnel-server && npm ci && npm run dev
 ```bash
 npm run test:integration
 ```
+
+The unit tests must end by themselves: `npm run test:unit` has no `--exit`, so a socket or timer that a test or a change leaves open makes the run hang instead of passing. The integration tests (`npm run test:integration`) still use `--exit`, because the old nock-based tests in `easyTunnel.spec.js` leave sockets open.
+
+**Coverage limits**: `.c8rc.json` sets the minimum coverage of the unit tests (`npm run coverage:unit`): statements 100 %, branches 99 %, functions 100 %, lines 100 %. `npm run check`, the `pre-push` hook and CI fail below them. A change that adds code adds the tests for it; raise the limits when coverage goes up.
 
 **All tests with coverage** (what CI runs):
 
@@ -91,7 +95,7 @@ Debug logs of the library: `DEBUG=mytunnel:* et --port 3000`.
 
 ## Before you open a pull request
 
-1. `npm run check` passes (the `pre-push` hook runs it).
+1. `npm run check` passes (the `pre-push` hook runs it): formatting, types, and the unit tests with the coverage limits.
 2. With mytunnel-server running: `npm run coverage` passes, and coverage of the files you changed does not go down.
 3. A bug fix has a test that fails without the fix.
 4. A change to options, events or errors also updates `README.md`, `easyTunnel.d.ts`, the type tests in `test/types/` and, for the CLI, `bin/et.js` and `test/cli.spec.js`.

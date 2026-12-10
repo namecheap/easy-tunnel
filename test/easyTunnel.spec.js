@@ -211,6 +211,18 @@ describe('easyTunnel (no external server)', () => {
       expect(events).to.deep.equal([]);
     });
 
+    it('closes and replaces an idle tunnel socket after idle_timeout', async () => {
+      tunnel = await easyTunnel({ port: local.port, host: server.apiUrl, idle_timeout: 100 });
+      const errors = [];
+      tunnel.on('error', e => errors.push(e.message));
+      const first = await server.socket(0);
+      first.resume();
+      await waitFor(first, 'close');
+      // The client reopens a dead socket after 1 s.
+      await server.socket(1);
+      expect(errors).to.deep.equal([]);
+    });
+
     it('opens a new tunnel socket after a request finishes', async () => {
       tunnel = await easyTunnel({ port: local.port, host: server.apiUrl });
       const first = await server.socket(0);
