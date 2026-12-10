@@ -104,4 +104,4 @@ CI runs the same checks on Node 20, 22 and 24. `build (20.x)`, `build (22.x)` an
 
 ## Releases
 
-Merges to `master` run [semantic-release](https://github.com/semantic-release/semantic-release), which picks the version from the commit messages, publishes to npm and creates a GitHub release. Dependabot pull requests merge automatically when CI passes.
+Merges to `master` run [semantic-release](https://github.com/semantic-release/semantic-release), which picks the version from the commit messages, publishes to npm and creates a GitHub release. It is not a dev dependency: the publish job in `.github/workflows/easy-tunnel-ci.yaml` runs it with `npx` at pinned versions, which Dependabot does not update. Update them there. Dependabot pull requests merge automatically when CI passes.

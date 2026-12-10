@@ -19,11 +19,12 @@ jobs:
         node-version: [20.x, 22.x, 24.x]
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
+          persist-credentials: false
       - name: Use Node.js ${{ matrix.node-version }}
-        uses: actions/setup-node@v3
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: ${{ matrix.node-version }}
       - run: npm ci
@@ -35,16 +36,17 @@ jobs:
       - name: Check TypeScript declarations
         run: npm run typecheck
       - name: Checkout server
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: namecheap/mytunnel-server
           ref: master
           path: server
+          persist-credentials: false
       - name: Start server
         run: |
           npm ci
           npm run dev &
-          npx -y wait-on tcp:127.0.0.1:8087 --log
+          npx -y wait-on@9.5.1 tcp:127.0.0.1:8087 --log
         working-directory: server
       - name: Run all tests with coverage
         run: npm run coverage
@@ -62,8 +64,8 @@ jobs:
       pull-requests: write
       id-token: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22.x
           cache: 'npm'
@@ -72,4 +74,6 @@ jobs:
         env:
           NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: npx semantic-release
+        # Not a dev dependency: semantic-release depends on npm, which bundles packages with
+        # known vulnerabilities (tar, glob, minimatch). Running it here keeps them out of the lockfile.
+        run: npx --yes -p semantic-release@25.0.9 -p conventional-changelog-conventionalcommits@9.0.0 semantic-release
