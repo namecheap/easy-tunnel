@@ -7,7 +7,7 @@ const server = http.createServer(
   { connectionsCheckingInterval: 1000, keepAlive: false, requestTimeout: 10_000, headersTimeout: 10_000 },
   (req, res) => {
     res.end('Hello, world!\n');
-  }
+  },
 );
 
 // Event listener for when a client connects to the server
