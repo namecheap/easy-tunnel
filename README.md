@@ -8,7 +8,7 @@ easy-tunnel is the client. It needs a tunnel server, such as [mytunnel-server](h
 
 ## Requirements
 
-Node.js 20.19.0 or later. Tested on the supported LTS lines 22, 24 and 26.
+Node.js 20.19.0 or later. CI tests Node.js 20, 22, 24 and 26.
 
 ## Upgrading from 2.x
 
