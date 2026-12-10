@@ -222,6 +222,21 @@ describe('easyTunnel (no external server)', () => {
       expect(server.sockets).to.have.length(1);
     });
 
+    it('emits no error after close, also when a socket died just before', async () => {
+      tunnel = await easyTunnel({ port: local.port, host: server.apiUrl, connect_timeout: 300 });
+      const errors = [];
+      tunnel.on('error', e => errors.push(e.message));
+      const socket = await server.socket();
+      server.stopTunnelPort();
+      const dead = waitFor(tunnel.tunnelCluster, 'dead');
+      socket.destroy();
+      await dead;
+      tunnel.close();
+      // Longer than connect_timeout and the 1 s reopen delay.
+      await new Promise(resolve => setTimeout(resolve, 1500));
+      expect(errors).to.deep.equal([]);
+    });
+
     it('reports an error when closed before the first socket opens', async () => {
       const err = await new Promise(resolve => {
         const t = easyTunnel({ port: local.port, host: server.apiUrl }, e => resolve(e));
