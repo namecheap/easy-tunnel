@@ -2,6 +2,7 @@
 
 const http = require('http');
 const net = require('net');
+const tls = require('tls');
 
 /**
  * A small in-process stand-in for mytunnel-server.
@@ -12,14 +13,20 @@ const net = require('net');
  *
  * Nothing leaves the machine, so tests that use it need no network and no external server.
  */
-async function startFakeTunnelServer({ maxConn = 1, status = 200, body = {}, apiDelayMs = 0 } = {}) {
+async function startFakeTunnelServer({ maxConn = 1, status = 200, body = {}, apiDelayMs = 0, tls: tlsOptions } = {}) {
   const sockets = [];
   const apiRequests = [];
-
-  const tunnelServer = net.createServer(socket => {
+  const onSocket = socket => {
     sockets.push(socket);
     socket.on('error', () => {});
-  });
+  };
+
+  // With `tls` ({ cert, key }), the tunnel port speaks TLS and the answer says is_tunnel_secure: true.
+  // A socket counts only after a successful handshake.
+  const tunnelServer = tlsOptions ? tls.createServer(tlsOptions, onSocket) : net.createServer(onSocket);
+  if (tlsOptions) {
+    tunnelServer.on('tlsClientError', () => {});
+  }
   await new Promise(resolve => tunnelServer.listen(0, '127.0.0.1', resolve));
   const tunnelPort = tunnelServer.address().port;
 
@@ -33,7 +40,7 @@ async function startFakeTunnelServer({ maxConn = 1, status = 200, body = {}, api
           ip: '127.0.0.1',
           port: tunnelPort,
           max_conn_count: maxConn,
-          is_tunnel_secure: false,
+          is_tunnel_secure: Boolean(tlsOptions),
           url: 'http://fake.tunnel.test',
           ...body,
         }),

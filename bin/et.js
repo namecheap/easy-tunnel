@@ -62,6 +62,12 @@ const { argv } = yargs
     alias: 'secure',
     describe: 'Requests tunnel server to create secure tunnel if it is available.',
   })
+  .option('require-secure-tunnel', {
+    describe: 'Fail when the tunnel server does not provide a secure (TLS) tunnel. Implies --secure.',
+  })
+  .option('tunnel-ca', {
+    describe: 'Path to a CA file for the certificate of the tunnel server, for a private CA',
+  })
   .option('local-max-retries', {
     describe: 'Max number of reconnection retries to local server if it goes offline.',
     default: Infinity,
@@ -81,6 +87,7 @@ const { argv } = yargs
   .boolean('allow-invalid-cert')
   .boolean('print-requests')
   .boolean('request-secure-tunnel')
+  .boolean('require-secure-tunnel')
   .help('help', 'Show this help and exit')
   .version(version);
 
@@ -102,6 +109,8 @@ if (typeof argv.port !== 'number') {
     local_ca: argv.localCa,
     allow_invalid_cert: argv.allowInvalidCert,
     request_secure_tunnel: argv.requestSecureTunnel,
+    require_secure_tunnel: argv.requireSecureTunnel,
+    tunnel_ca: argv.tunnelCa,
     local_max_retries: argv.localMaxRetries,
     connect_timeout: argv.connectTimeout,
     idle_timeout: argv.idleTimeout,
@@ -126,6 +135,10 @@ if (typeof argv.port !== 'number') {
   };
   process.once('SIGINT', shutdown);
   process.once('SIGTERM', shutdown);
+
+  if (argv.requestSecureTunnel && !tunnel.secure) {
+    console.error('warning: the tunnel server did not provide a secure tunnel; traffic to the server is not encrypted');
+  }
 
   console.log('your url is: %s', tunnel.url);
 

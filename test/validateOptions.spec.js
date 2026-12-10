@@ -145,6 +145,33 @@ describe('validateOptions', () => {
     });
   });
 
+  describe('secure tunnel options', () => {
+    it('require_secure_tunnel implies request_secure_tunnel', () => {
+      expect(validateOptions(valid({ require_secure_tunnel: true })).request_secure_tunnel).to.equal(true);
+      expect(validateOptions(valid({ require_secure_tunnel: false }))).not.to.have.property('request_secure_tunnel');
+    });
+
+    ['yes', 1].forEach(value => {
+      it(`rejects require_secure_tunnel ${JSON.stringify(value)}`, () => {
+        expect(message(() => validateOptions(valid({ require_secure_tunnel: value })))).to.equal(
+          'require_secure_tunnel must be true or false',
+        );
+      });
+    });
+
+    it('accepts a tunnel_ca path', () => {
+      expect(validateOptions(valid({ tunnel_ca: 'ca.pem' })).tunnel_ca).to.equal('ca.pem');
+    });
+
+    ['', 42].forEach(value => {
+      it(`rejects tunnel_ca ${JSON.stringify(value)}`, () => {
+        expect(message(() => validateOptions(valid({ tunnel_ca: value })))).to.equal(
+          'tunnel_ca must be the path of a CA file',
+        );
+      });
+    });
+  });
+
   describe('local_cert and local_key', () => {
     it('accepts both together', () => {
       expect(() => validateOptions(valid({ local_cert: 'c.pem', local_key: 'k.pem' }))).not.to.throw();
