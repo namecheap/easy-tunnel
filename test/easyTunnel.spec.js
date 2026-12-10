@@ -553,7 +553,8 @@ describe('easyTunnel (no external server)', () => {
         const socket = await server.socket();
         expect(socket.servername).to.equal('localhost');
         await new Promise(resolve => setImmediate(resolve));
-        // DEP0123: "Setting the TLS ServerName to an IP address is not permitted".
+        // DEP0123: "Setting the TLS ServerName to an IP address is not permitted". Node emits it only once
+        // per process (and newer versions throw instead), so the servername check above is the real proof.
         expect(warnings).not.to.include('DEP0123');
       } finally {
         process.removeListener('warning', onWarning);
@@ -579,6 +580,15 @@ describe('easyTunnel (no external server)', () => {
       const err = await easyTunnel({ port: local.port, host: localhostApi() }).catch(e => e);
       expect(err.message).to.match(/^TLS connection to the tunnel server failed: /);
       expect(server.sockets).to.have.length(0);
+    });
+
+    it('uses a plain socket and secure false when is_tunnel_secure is not exactly true', async () => {
+      await server.close();
+      server = await startFakeTunnelServer({ body: { is_tunnel_secure: 1 } });
+      tunnel = await easyTunnel({ port: local.port, host: server.apiUrl });
+      expect(tunnel.secure).to.equal(false);
+      const socket = await server.socket();
+      expect(socket.encrypted).not.to.equal(true);
     });
 
     it('sets secure to false for a plain tunnel', async () => {
