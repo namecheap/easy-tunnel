@@ -39,13 +39,17 @@ describe('package entry', () => {
     it('the source has no eslint-disable for a whole file', () => {
       const fs = require('fs');
       const root = path.join(__dirname, '..');
-      const files = [
-        ...fs.readdirSync(root).filter(f => f.endsWith('.js')),
-        ...fs.readdirSync(path.join(root, 'lib')).map(f => `lib/${f}`),
-        ...fs.readdirSync(path.join(root, 'bin')).map(f => `bin/${f}`),
-      ];
-      const disabled = files.filter(f =>
-        /^\s*(#!.*\n)?\s*\/\*\s*eslint-disable/.test(fs.readFileSync(path.join(root, f), 'utf8')),
+      const jsFiles = dir =>
+        fs.readdirSync(path.join(root, dir), { withFileTypes: true }).flatMap(entry => {
+          const rel = dir ? `${dir}/${entry.name}` : entry.name;
+          if (entry.isDirectory()) {
+            return ['lib', 'bin', 'test'].includes(rel.split('/')[0]) ? jsFiles(rel) : [];
+          }
+          return rel.endsWith('.js') ? [rel] : [];
+        });
+      // An eslint-disable block comment turns rules off from where it stands to the end of the file.
+      const disabled = jsFiles('').filter(file =>
+        /\/\*\s*eslint-disable(?![-\w])/.test(fs.readFileSync(path.join(root, file), 'utf8')),
       );
       expect(disabled).to.deep.equal([]);
     });

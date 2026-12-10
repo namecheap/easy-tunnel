@@ -208,6 +208,7 @@ describe('CLI (bin/et.js)', () => {
         expect(code).to.equal(1);
         const lines = stderr.trim().split('\n');
         expect(lines).to.have.length(1);
+        // Checks that no control characters are left.
         // eslint-disable-next-line no-control-regex
         expect(lines[0]).not.to.match(/[\u0000-\u001f]/);
         expect(lines[0]).to.match(/^error: +\]0;pwned bad second line x+…$/);

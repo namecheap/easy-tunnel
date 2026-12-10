@@ -5,7 +5,7 @@ const globals = require('globals');
 const prettier = require('eslint-config-prettier');
 
 module.exports = [
-  { ignores: ['coverage/', 'fixtures/', 'node_modules/'] },
+  { ignores: ['coverage/', 'fixtures/'] },
   js.configs.recommended,
   {
     files: ['**/*.js'],
