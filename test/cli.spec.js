@@ -264,6 +264,13 @@ describe('CLI (bin/et.js)', () => {
       expect(server.sockets).to.have.length(2);
     });
 
+    it('prints the server message when the server refuses the tunnel', async () => {
+      server = await startFakeTunnelServer({ status: 403, body: { message: 'subdomain is not allowed' } });
+      const { code, stderr } = await runCli(['--port', String(local.port), '--host', server.apiUrl]);
+      expect(code).not.to.equal(0);
+      expect(stderr.trim()).to.equal('error: subdomain is not allowed');
+    });
+
     it('warns when --secure is not granted', async () => {
       server = await startFakeTunnelServer();
       cli = startCli(['--port', String(local.port), '--host', server.apiUrl, '--secure'], /your url is: /);

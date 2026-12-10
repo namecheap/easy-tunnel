@@ -181,7 +181,7 @@ Errors you can get:
 | `Tunnel closed before it was opened`                                                        | `close()` was called before the first tunnel socket was open                                                                              |
 | `TypeError` such as `port must be an integer from 1 to 65535`                               | a wrong option; nothing is sent to the server                                                                                             |
 | `cannot read local_cert: <path>` (or `local_key`, `local_ca`)                               | a certificate file of the options cannot be read                                                                                          |
-| the `message` from the server, or `localtunnel server returned an error, please try again`  | the tunnel server refused the request                                                                                                     |
+| the `message` from the server, or `tunnel server returned status <status>`                  | the tunnel server refused the request (any status other than 200); the error has `status` set to the HTTP status                          |
 
 The `tunnel` instance has the following properties and methods
 

@@ -242,13 +242,36 @@ describe('Tunnel', () => {
     it('fails with a default message for a 2xx status other than 200 without a message', async () => {
       server = await startFakeTunnelServer({ status: 202 });
       const err = await openTunnel(new Tunnel({ port: 3000, host: server.apiUrl })).catch(e => e);
-      expect(err.message).to.equal('localtunnel server returned an error, please try again');
+      expect(err.message).to.equal('tunnel server returned status 202');
+      expect(err.status).to.equal(202);
     });
 
     it('fails for an error status from the server', async () => {
       server = await startFakeTunnelServer({ status: 403, body: { message: 'forbidden' } });
       const err = await openTunnel(new Tunnel({ port: 3000, host: server.apiUrl })).catch(e => e);
-      expect(err.message).to.match(/status code 403/);
+      expect(err.message).to.equal('forbidden');
+      expect(err.status).to.equal(403);
+    });
+
+    it('shows the server message for a refused subdomain', async () => {
+      server = await startFakeTunnelServer({ status: 409, body: { message: 'subdomain is taken' } });
+      const err = await openTunnel(new Tunnel({ port: 3000, host: server.apiUrl })).catch(e => e);
+      expect(err.message).to.equal('subdomain is taken');
+      expect(err.status).to.equal(409);
+    });
+
+    it('fails with the status when an error answer has no message', async () => {
+      server = await startFakeTunnelServer({ status: 500, rawBody: '{}' });
+      const err = await openTunnel(new Tunnel({ port: 3000, host: server.apiUrl })).catch(e => e);
+      expect(err.message).to.equal('tunnel server returned status 500');
+      expect(err.status).to.equal(500);
+    });
+
+    it('fails with the status when an error answer is not JSON', async () => {
+      server = await startFakeTunnelServer({ status: 502, rawBody: 'Bad Gateway' });
+      const err = await openTunnel(new Tunnel({ port: 3000, host: server.apiUrl })).catch(e => e);
+      expect(err.message).to.equal('tunnel server returned status 502');
+      expect(err.status).to.equal(502);
     });
 
     it('fails when the server does not answer within connect_timeout', async () => {
