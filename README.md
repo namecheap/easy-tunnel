@@ -163,12 +163,12 @@ Refer to [tls.createSecureContext](https://nodejs.org/api/tls.html#tls_tls_creat
 
 The `tunnel` instance emits the following events
 
-| event   | args | description                                                                          |
-| ------- | ---- | ------------------------------------------------------------------------------------ |
-| url     | url  | fires once, when the first tunnel socket is open                                     |
-| request | info | fires when a request is processed by the tunnel, contains _method_ and _path_ fields |
-| error   | err  | fires when an error happens on the open tunnel; without a listener it is ignored     |
-| close   |      | fires once, when the tunnel has closed                                               |
+| event   | args | description                                                                                                                                                                         |
+| ------- | ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| url     | url  | fires once, when the first tunnel socket is open                                                                                                                                    |
+| request | info | fires for the first request on each tunnel socket, with _method_ and _path_ fields, read from its HTTP/1.x request line; later requests on a kept-alive connection are not reported |
+| error   | err  | fires when an error happens on the open tunnel; without a listener it is ignored                                                                                                    |
+| close   |      | fires once, when the tunnel has closed                                                                                                                                              |
 
 Errors you can get:
 
