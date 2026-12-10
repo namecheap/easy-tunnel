@@ -67,6 +67,10 @@ const { argv } = yargs
     describe: 'Max number of reconnection retries to local server if it goes offline.',
     default: Infinity,
   })
+  .option('local-reconnect-delay', {
+    describe: 'Delay between reconnection retries to the local server (ms)',
+    default: 1000,
+  })
   .option('connect-timeout', {
     describe: 'Connection timeout (ms)',
     default: 10_000,
@@ -76,9 +80,29 @@ const { argv } = yargs
     default: 15_000,
   })
   .require('port')
-  // Number() turns 'Infinity' into Infinity, the default of --local-max-retries.
-  .number('local-max-retries')
-  .number('max-conn')
+  // Number() turns 'Infinity' into Infinity, the default of --local-max-retries; 'abc' becomes NaN.
+  .number(['port', 'connect-timeout', 'idle-timeout', 'local-max-retries', 'local-reconnect-delay', 'max-conn'])
+  // A numeric subdomain such as 0012345 must keep its leading zeros.
+  .string('subdomain')
+  .check(args => {
+    const isInteger = (value, min, max) => Number.isInteger(value) && value >= min && value <= max;
+    if (!isInteger(args.port, 1, 65535)) {
+      throw new Error('Invalid argument: port must be an integer from 1 to 65535');
+    }
+    ['connect-timeout', 'idle-timeout', 'local-reconnect-delay'].forEach(name => {
+      if (!(Number.isFinite(args[name]) && args[name] >= 0)) {
+        throw new Error(`Invalid argument: ${name} must be a number of milliseconds, 0 or more`);
+      }
+    });
+    const retries = args['local-max-retries'];
+    if (retries !== Infinity && !isInteger(retries, 0, Infinity)) {
+      throw new Error('Invalid argument: local-max-retries must be an integer of 0 or more, or Infinity');
+    }
+    if (!isInteger(args['max-conn'], 1, Infinity)) {
+      throw new Error('Invalid argument: max-conn must be an integer of 1 or more');
+    }
+    return true;
+  })
   .boolean('local-https')
   .boolean('allow-invalid-cert')
   .boolean('print-requests')
@@ -87,11 +111,25 @@ const { argv } = yargs
   .help('help', 'Show this help and exit')
   .version(version);
 
-if (typeof argv.port !== 'number') {
-  yargs.showHelp();
-  console.error('\nInvalid argument: `port` must be a number');
-  process.exit(1);
-}
+// Text from the tunnel server may contain terminal control sequences; show it as one plain, short line.
+const printable = text => {
+  const plain = String(text).replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ');
+  return plain.length > 500 ? `${plain.slice(0, 500)}…` : plain;
+};
+
+// The one way the CLI reports a failure: one line, no stack trace (unless DEBUG is set), exit code 1.
+const fail = (err, tunnel) => {
+  // axios errors are network errors or timeouts of the first request: the server was not reached.
+  const message = err.isAxiosError ? `cannot reach the tunnel server at ${argv.host}: ${err.message}` : err.message;
+  console.error(`error: ${printable(message)}`);
+  if (process.env.DEBUG && err.stack) {
+    console.error(err.stack);
+  }
+  process.exitCode = 1;
+  if (tunnel) {
+    tunnel.close();
+  }
+};
 
 (async () => {
   const tunnel = await localtunnel({
@@ -108,22 +146,20 @@ if (typeof argv.port !== 'number') {
     require_secure_tunnel: argv.requireSecureTunnel,
     tunnel_ca: argv.tunnelCa,
     local_max_retries: argv.localMaxRetries,
+    local_reconnect_delay: argv.localReconnectDelay,
     max_conn: argv.maxConn,
     connect_timeout: argv.connectTimeout,
     idle_timeout: argv.idleTimeout,
   }).catch(err => {
-    // For example a wrong option: print the message, not a stack trace.
-    console.error(`error: ${err.message}`);
-    process.exitCode = 1;
+    fail(err);
     return null;
   });
   if (!tunnel) {
     return;
   }
 
-  tunnel.on('error', err => {
-    throw err;
-  });
+  // The tunnel closes after such an error (for example 'Local server unreachable'), and the process exits.
+  tunnel.on('error', err => fail(err, tunnel));
 
   // Close the tunnel sockets cleanly on Ctrl+C or a stop signal, so the server releases the tunnel at once.
   const shutdown = () => {
