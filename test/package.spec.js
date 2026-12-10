@@ -107,4 +107,24 @@ describe('package entry', () => {
       ]);
     });
   });
+
+  describe('supported Node.js versions', () => {
+    const pkg = require('../package.json');
+    const lowestMajor = () => {
+      const match = /^>=\s*(\d+)\./.exec(pkg.engines.node);
+      expect(match, `engines.node ${pkg.engines.node}`).to.exist;
+      return match[1];
+    };
+
+    it('the CI matrix tests the lowest Node.js major that engines allows', () => {
+      const workflow = require('yaml').parse(
+        require('fs').readFileSync(path.join(__dirname, '..', '.github', 'workflows', 'easy-tunnel-ci.yaml'), 'utf8'),
+      );
+      expect(workflow.jobs.build.strategy.matrix['node-version']).to.include(`${lowestMajor()}.x`);
+    });
+
+    it('@types/node has the same major as the lowest supported Node.js', () => {
+      expect(pkg.devDependencies['@types/node']).to.match(new RegExp(`^\\^${lowestMajor()}\\.`));
+    });
+  });
 });

@@ -62,6 +62,16 @@ describe('workflows', () => {
     });
   });
 
+  describe('Dependabot ignores', () => {
+    it('does not propose @types/node major updates', () => {
+      const npm = dependabot.updates.find(update => update['package-ecosystem'] === 'npm');
+      expect(npm.ignore).to.deep.include({
+        'dependency-name': '@types/node',
+        'update-types': ['version-update:semver-major'],
+      });
+    });
+  });
+
   describe('Dependabot groups', () => {
     it('keeps major updates out of every group', () => {
       dependabot.updates.forEach(update => {

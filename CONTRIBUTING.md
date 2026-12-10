@@ -110,7 +110,7 @@ Debug logs of the library: `DEBUG=mytunnel:* et --port 3000`.
 6. One topic per pull request.
 7. A user-facing change is described well enough in its commit message to go into the release notes as is.
 
-CI also checks the workflow files with [actionlint](https://github.com/rhysd/actionlint) (job `actionlint`; not a required check, so look at it before you merge); `test/workflows.spec.js` checks the rules they must keep, such as pinned actions and no auto-merge for major updates. CI runs the same checks on the supported Node.js LTS lines: 22, 24 and 26. `build (22.x)`, `build (24.x)` and `build (26.x)` must pass before a merge. The package still allows Node 20.19.0 or later (`engines`), but Node 20 is end-of-life and no longer tested.
+CI also checks the workflow files with [actionlint](https://github.com/rhysd/actionlint) (job `actionlint`; not a required check, so look at it before you merge); `test/workflows.spec.js` checks the rules they must keep, such as pinned actions and no auto-merge for major updates. CI runs the same checks on Node.js 20, the lowest major that `engines` allows (`>=20.19.0`), and on the LTS lines 22, 24 and 26. `build (20.x)`, `build (22.x)`, `build (24.x)` and `build (26.x)` must pass before a merge. `@types/node` stays on `^20`, so the type check cannot accept a newer Node.js API. A test in `test/package.spec.js` keeps `engines`, the CI matrix and `@types/node` in step.
 
 ## Releases
 
