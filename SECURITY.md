@@ -2,7 +2,18 @@
 
 ## Supported versions
 
-Security fixes go into the latest published version of `@namecheap/easy-tunnel`.
+| version | supported |
+| ------- | --------- |
+| 3.x     | yes       |
+| < 3.0   | no        |
+
+Security fixes go into the latest published version of `@namecheap/easy-tunnel`. Version 3 needs Node.js 20.19.0 or later.
+
+## How the project is protected
+
+- Dependabot alerts, Dependabot security updates and weekly version updates; updates merge only when CI passes.
+- CodeQL code scanning on every pull request, and secret scanning with push protection.
+- npm releases are published from GitHub Actions with npm trusted publishing and carry a signed provenance statement. Check one with `npm audit signatures`.
 
 ## Reporting a vulnerability
 

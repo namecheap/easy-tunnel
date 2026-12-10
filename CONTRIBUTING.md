@@ -99,9 +99,17 @@ Debug logs of the library: `DEBUG=mytunnel:* et --port 3000`.
    - `fix:` → patch release, `feat:` → minor release, a `BREAKING CHANGE:` footer → major release.
    - `chore:`, `ci:`, `docs:`, `test:`, `build:`, `refactor:`, `style:` → no release.
 6. One topic per pull request.
+7. A user-facing change is described well enough in its commit message to go into the release notes as is.
 
 CI runs the same checks on Node 20, 22 and 24. `build (20.x)`, `build (22.x)` and `build (24.x)` must pass before a merge.
 
 ## Releases
 
-Merges to `master` run [semantic-release](https://github.com/semantic-release/semantic-release), which picks the version from the commit messages, publishes to npm and creates a GitHub release. It is not a dev dependency: the publish job in `.github/workflows/easy-tunnel-ci.yaml` runs it with `npx` at pinned versions, which Dependabot does not update. Update them there. Dependabot pull requests merge automatically when CI passes.
+Merges to `master` run [semantic-release](https://github.com/semantic-release/semantic-release) in the `Publish` job. It picks the version from the commit messages since the last tag, creates the tag, publishes to npm and creates a GitHub release with generated notes. A merge with only `chore`, `ci`, `docs`, `test`, `build`, `refactor` or `style` commits publishes nothing.
+
+- **npm authentication:** npm trusted publishing (OIDC). The npm package trusts the workflow `easy-tunnel-ci.yaml` in the GitHub environment `npm_publish`; no npm token is stored. npm adds a signed provenance statement to each version. If you rename the workflow file or the environment, update the trusted publisher on npmjs.com too.
+- **semantic-release version:** it is not a dev dependency, because it depends on npm, which bundles packages with known vulnerabilities. The `Publish` job runs it with `npx` at pinned versions, which Dependabot does not update. Update them in `.github/workflows/easy-tunnel-ci.yaml`.
+- **Changelog:** semantic-release writes the notes to GitHub Releases only. After a release, copy its notes to the top of `CHANGELOG.md` in a `docs:` pull request.
+- **Failed publish:** fix the cause, then rerun only the failed `Publish` job of the `master` run (**Re-run failed jobs** in GitHub Actions). No new commit is needed.
+
+Dependabot pull requests merge automatically when CI passes. Production dependency updates use `fix(deps)` and so cause a patch release.

@@ -10,6 +10,17 @@ easy-tunnel is the client. It needs a tunnel server, such as [mytunnel-server](h
 
 Node.js 20.19.0 or later.
 
+## Upgrading from 2.x
+
+Version 3.0.0 has one breaking change: Node 18 is no longer supported. Other changes you may notice:
+
+- `et` closes the tunnel and exits with code 0 on Ctrl+C (SIGINT) or SIGTERM.
+- `et --open` opens only `http` and `https` URLs. For any other URL from the server it prints an error instead.
+- The tunnel emits no errors after `close()`.
+- The TypeScript declarations now match the API: `host` is optional, and the port and callback call forms, `connect_timeout`, `idle_timeout`, `cachedUrl`, `closed` and typed events are declared. Code that relied on the old, incomplete declarations may need small changes.
+
+See [CHANGELOG.md](CHANGELOG.md) for all changes.
+
 ## Quickstart
 
 ```
@@ -172,6 +183,14 @@ _go_ [gotunnelme](https://github.com/NoahShen/gotunnelme)
 _go_ [go-localtunnel](https://github.com/localtunnel/go-localtunnel)
 
 _C#/.NET_ [localtunnel-client](https://github.com/angelobreuer/localtunnel-client)
+
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md) and [GitHub Releases](https://github.com/namecheap/easy-tunnel/releases).
+
+## Security
+
+See [SECURITY.md](SECURITY.md) for supported versions and how to report a vulnerability.
 
 ## License
 
