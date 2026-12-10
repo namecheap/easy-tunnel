@@ -210,7 +210,11 @@ describe('CLI (bin/et.js)', () => {
       await socketClosed;
     });
 
-    it('opens the tunnel url with --open', async () => {
+    it('opens the tunnel url with --open', async function () {
+      // openurl runs `open` or `xdg-open` only on macOS and Linux; elsewhere the fake below would not apply.
+      if (!['darwin', 'linux'].includes(process.platform)) {
+        this.skip();
+      }
       // A fake `open` (macOS) and `xdg-open` (Linux) on PATH record the url instead of starting a browser.
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'et-open-'));
       const opened = path.join(dir, 'opened.txt');
@@ -255,6 +259,7 @@ describe('CLI (bin/et.js)', () => {
       cli = startCli(['--port', String(local.port), '--host', server.apiUrl, '--max-conn', '2'], /your url is: /);
       await cli.ready;
       await server.socket(1);
+      // A negative check across processes: give a third socket time to arrive, then expect none.
       await new Promise(resolve => setTimeout(resolve, 200));
       expect(server.sockets).to.have.length(2);
     });

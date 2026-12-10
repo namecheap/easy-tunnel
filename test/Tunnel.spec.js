@@ -4,7 +4,7 @@ const { expect } = require('chai');
 const net = require('net');
 
 const Tunnel = require('../lib/Tunnel');
-const { startFakeTunnelServer, getClosedPort } = require('./helpers/fakeTunnelServer');
+const { startFakeTunnelServer, getClosedPort, countClusterOpens } = require('./helpers/fakeTunnelServer');
 
 function openTunnel(tunnel) {
   return new Promise((resolve, reject) => tunnel.open(err => (err ? reject(err) : resolve(tunnel))));
@@ -125,6 +125,9 @@ describe('Tunnel', () => {
 
     [
       ['missing url', { body: { url: undefined } }, 'url'],
+      ['url with a leading space', { body: { url: ' http://x.test' } }, 'url'],
+      ['url that is not a url', { body: { url: 'notaurl' } }, 'url'],
+      ['url with a control character', { body: { url: 'http://x.test/\u0001' } }, 'url'],
       ['url file:///etc/passwd', { body: { url: 'file:///etc/passwd' } }, 'url'],
       ['missing port', { body: { port: undefined } }, 'port'],
       ['port 0', { body: { port: 0 } }, 'port'],
@@ -132,6 +135,8 @@ describe('Tunnel', () => {
       ["port 'abc'", { body: { port: 'abc' } }, 'port'],
       ['missing id', { body: { id: undefined } }, 'id'],
       ['empty ip', { body: { ip: '' } }, 'ip'],
+      ['ip 42', { body: { ip: 42 } }, 'ip'],
+      ['max_conn_count 0', { body: { max_conn_count: 0 } }, 'max_conn_count'],
       ['max_conn_count -1', { body: { max_conn_count: -1 } }, 'max_conn_count'],
       ["max_conn_count 'x'", { body: { max_conn_count: 'x' } }, 'max_conn_count'],
     ].forEach(([what, serverOptions, field]) => {
@@ -140,16 +145,26 @@ describe('Tunnel', () => {
 
     it('rejects a null body', () => rejects({ rawBody: 'null' }, 'invalid answer from the tunnel server'));
 
+    it('rejects an empty body', () => rejects({ rawBody: '' }, 'invalid answer from the tunnel server'));
+
+    it('rejects an array body', () => rejects({ rawBody: '[]' }, 'invalid answer from the tunnel server'));
+
     it('rejects a body that is not JSON', () =>
       rejects({ rawBody: '<html>proxy error</html>' }, 'invalid answer from the tunnel server'));
 
     it('uses 1 connection when max_conn_count is missing', async () => {
       server = await startFakeTunnelServer({ body: { max_conn_count: undefined } });
-      const tunnel = await openTunnel(new Tunnel({ port: await getClosedPort(), host: server.apiUrl }));
+      const opens = countClusterOpens();
+      let tunnel;
+      try {
+        tunnel = await openTunnel(new Tunnel({ port: await getClosedPort(), host: server.apiUrl }));
+        // All sockets are opened at once, before open() resolves.
+        expect(opens.count()).to.equal(1);
+      } finally {
+        opens.restore();
+      }
       try {
         await server.socket(0);
-        await new Promise(resolve => setTimeout(resolve, 100));
-        expect(server.sockets).to.have.length(1);
       } finally {
         tunnel.close();
       }

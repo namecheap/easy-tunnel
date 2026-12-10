@@ -160,4 +160,24 @@ async function getClosedPort() {
   return port;
 }
 
-module.exports = { startFakeTunnelServer, sendThroughTunnel, startEchoServer, getClosedPort };
+/**
+ * Counts TunnelCluster.open() calls, that is the sockets the client opens to the tunnel server.
+ * Returns { count(), restore() }.
+ */
+function countClusterOpens() {
+  const TunnelCluster = require('../../lib/TunnelCluster');
+  const realOpen = TunnelCluster.prototype.open;
+  let calls = 0;
+  TunnelCluster.prototype.open = function countedOpen(...args) {
+    calls += 1;
+    return realOpen.apply(this, args);
+  };
+  return {
+    count: () => calls,
+    restore: () => {
+      TunnelCluster.prototype.open = realOpen;
+    },
+  };
+}
+
+module.exports = { countClusterOpens, startFakeTunnelServer, sendThroughTunnel, startEchoServer, getClosedPort };
