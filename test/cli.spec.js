@@ -53,6 +53,12 @@ function startCli(args, pattern, env = cleanEnv()) {
   return {
     ready,
     output: () => stdout,
+    waitForStderr(re) {
+      return new Promise(resolve => {
+        const check = () => (re.test(stderr) ? resolve() : setTimeout(check, 10));
+        check();
+      });
+    },
     waitForOutput(re) {
       return new Promise(resolve => {
         const check = () => (re.test(stdout) ? resolve() : setTimeout(check, 10));
@@ -182,6 +188,15 @@ describe('CLI (bin/et.js)', () => {
       cli = undefined;
       expect(code).to.equal(0);
       await socketClosed;
+    });
+
+    ['file:///etc/passwd', '-a Calculator', 'javascript:alert(1)', 'not a url'].forEach(url => {
+      it(`does not open the non-web url ${JSON.stringify(url)} with --open`, async () => {
+        server = await startFakeTunnelServer({ body: { url } });
+        cli = startCli(['--port', String(local.port), '--host', server.apiUrl, '--open'], /your url is: /);
+        await cli.ready;
+        await cli.waitForStderr(/not opening the tunnel url: it is not an http or https url/);
+      });
     });
 
     it('prints requests with --print-requests', async () => {

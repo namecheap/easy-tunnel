@@ -7,6 +7,15 @@ const yargs = require('yargs');
 const localtunnel = require('../easyTunnel');
 const { version } = require('../package');
 
+const isWebUrl = value => {
+  try {
+    const { protocol } = new URL(value);
+    return protocol === 'http:' || protocol === 'https:';
+  } catch {
+    return false;
+  }
+};
+
 const { argv } = yargs
   .usage('Usage: et --port [num] <options>')
   .env(true)
@@ -122,7 +131,13 @@ if (typeof argv.port !== 'number') {
   }
 
   if (argv.open) {
-    openurl.open(tunnel.url);
+    // The URL comes from the tunnel server. Pass only http(s) URLs to the system opener, so that a
+    // server cannot make it open a local file, start an app, or inject an option such as `-a`.
+    if (isWebUrl(tunnel.url)) {
+      openurl.open(tunnel.url);
+    } else {
+      console.error('not opening the tunnel url: it is not an http or https url');
+    }
   }
 
   if (argv['print-requests']) {
