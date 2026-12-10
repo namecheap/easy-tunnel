@@ -1,6 +1,7 @@
 'use strict';
 
 const { expect } = require('chai');
+const net = require('net');
 
 const easyTunnel = require('../easyTunnel');
 const {
@@ -203,6 +204,137 @@ describe('easyTunnel (no external server)', () => {
     });
   });
 
+  describe('open and close lifecycle', () => {
+    it('calls the callback once when several sockets are refused', async () => {
+      await server.close();
+      server = await startFakeTunnelServer({ maxConn: 3 });
+      server.stopTunnelPort();
+      const calls = [];
+      tunnel = easyTunnel({ port: local.port, host: server.apiUrl, connect_timeout: 300 }, e => calls.push(e));
+      await new Promise(resolve => setTimeout(resolve, 600));
+      expect(calls).to.have.length(1);
+      expect(calls[0].message).to.match(/^connection refused: /);
+    });
+
+    it('closes the tunnel when open fails', async () => {
+      await server.close();
+      server = await startFakeTunnelServer({ maxConn: 2 });
+      server.stopTunnelPort();
+      const events = [];
+      let failed;
+      const opened = new Promise(resolve => {
+        tunnel = easyTunnel({ port: local.port, host: server.apiUrl, connect_timeout: 300 }, e => {
+          failed = tunnel.closed;
+          resolve(e);
+        });
+      });
+      tunnel.on('error', e => events.push(`error: ${e.message}`));
+      tunnel.on('close', () => events.push('close'));
+      const err = await opened;
+      expect(err.message).to.match(/^connection refused: /);
+      expect(failed, 'closed before the callback runs').to.equal(true);
+      await new Promise(resolve => setTimeout(resolve, 500));
+      expect(events).to.deep.equal(['close']);
+    });
+
+    it('emits no event after close() during the server request', async () => {
+      await server.close();
+      server = await startFakeTunnelServer({ apiDelayMs: 200 });
+      server.stopTunnelPort();
+      const calls = [];
+      const events = [];
+      tunnel = easyTunnel({ port: local.port, host: server.apiUrl }, e => calls.push(e));
+      tunnel.on('error', e => events.push(e.message));
+      await new Promise(resolve => setTimeout(resolve, 50));
+      tunnel.close();
+      await new Promise(resolve => setTimeout(resolve, 1000));
+      expect(calls.map(e => e.message)).to.deep.equal(['Tunnel closed before it was opened']);
+      expect(events).to.deep.equal([]);
+      expect(server.sockets).to.have.length(0);
+    });
+
+    it('emits "Tunnel timed out" and closes when no socket reopens within connect_timeout', async () => {
+      // connect_timeout is shorter than the 1 s reopen delay, so the tunnel times out first.
+      tunnel = await easyTunnel({ port: local.port, host: server.apiUrl, connect_timeout: 300 });
+      const events = [];
+      tunnel.on('error', e => events.push(`error: ${e.message}`));
+      tunnel.on('close', () => events.push('close'));
+      const closed = waitFor(tunnel, 'close');
+      (await server.socket()).destroy();
+      await closed;
+      expect(events).to.deep.equal(['error: Tunnel timed out', 'close']);
+      expect(tunnel.closed).to.equal(true);
+    });
+
+    it('drops a local connection that completes after the tunnel socket closed', async () => {
+      // Delay the local connection, so that the tunnel socket can close while it is pending.
+      const realConnect = net.connect;
+      const pending = [];
+      net.connect = (...args) => {
+        const [opts] = args;
+        if (opts && opts.port === local.port) {
+          const socket = new net.Socket();
+          pending.push(() => socket.connect(local.port, opts.host));
+          return socket;
+        }
+        return realConnect.apply(net, args);
+      };
+      try {
+        tunnel = await easyTunnel({ port: local.port, host: server.apiUrl });
+        const first = await server.socket(0);
+        const firstClosed = waitFor(first, 'close');
+        first.destroy();
+        await firstClosed;
+        const localClosed = new Promise(resolve => {
+          local.server.once('connection', socket => socket.once('close', resolve));
+        });
+        pending.shift()();
+        // The client destroys the late local connection, and replaces the dead tunnel socket after 1 s.
+        await localClosed;
+        await server.socket(1);
+      } finally {
+        net.connect = realConnect;
+        pending.forEach(connect => connect());
+      }
+    });
+
+    it('close() twice emits close once', async () => {
+      tunnel = await easyTunnel({ port: local.port, host: server.apiUrl });
+      let closes = 0;
+      tunnel.on('close', () => {
+        closes += 1;
+      });
+      tunnel.close();
+      tunnel.close();
+      expect(closes).to.equal(1);
+    });
+
+    it('emits no connection refused error after close()', async () => {
+      await server.close();
+      server = await startFakeTunnelServer({ maxConn: 2 });
+      server.stopTunnelPort();
+      const errors = [];
+      await new Promise(resolve => {
+        tunnel = easyTunnel({ port: local.port, host: server.apiUrl }, () => {
+          tunnel.close();
+          resolve();
+        });
+        tunnel.on('error', e => errors.push(e.message));
+      });
+      // The second socket is refused too; that must not reach the closed tunnel.
+      await new Promise(resolve => setTimeout(resolve, 500));
+      expect(errors).to.deep.equal([]);
+    });
+
+    it('does not crash on an error after open when no error listener is added', async () => {
+      tunnel = await easyTunnel({ port: local.port, host: server.apiUrl, connect_timeout: 300 });
+      const closed = waitFor(tunnel, 'close');
+      (await server.socket()).destroy();
+      await closed;
+      expect(tunnel.closed).to.equal(true);
+    });
+  });
+
   describe('close', () => {
     it('sets closed, emits close and destroys the tunnel sockets', async () => {
       tunnel = await easyTunnel({ port: local.port, host: server.apiUrl });
@@ -243,7 +375,7 @@ describe('easyTunnel (no external server)', () => {
         t.close();
       });
       expect(err).to.be.instanceOf(Error);
-      expect(err.message).to.equal('Socket close requested earlier than it was opened');
+      expect(err.message).to.equal('Tunnel closed before it was opened');
     });
   });
 });
