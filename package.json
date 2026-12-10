@@ -25,7 +25,7 @@
     "coverage:unit": "c8 npm run test:unit",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "typecheck": "tsc -p test/types",
+    "typecheck": "tsc -p test/types/cjs-interop && tsc -p test/types/cjs-require && tsc -p test/types/node16-esm && tsc -p test/types/node16-cjs",
     "check": "npm run format:check && npm run typecheck && npm run test:unit",
     "prepare": "husky"
   },
