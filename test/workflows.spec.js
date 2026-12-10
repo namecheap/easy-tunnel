@@ -112,6 +112,12 @@ describe('workflows', () => {
     });
   });
 
+  describe('build job', () => {
+    it('has a time limit, because the unit tests hang instead of failing on a leaked handle', () => {
+      expect(ci.jobs.build['timeout-minutes']).to.be.a('number').and.at.most(30);
+    });
+  });
+
   describe('concurrency', () => {
     it('is set for the whole run, not per job, so the matrix legs cannot cancel each other', () => {
       expect(ci.jobs.build.concurrency).to.equal(undefined);

@@ -33,6 +33,8 @@ jobs:
 
   build:
     runs-on: ubuntu-latest
+    # The unit tests run without mocha --exit: a leaked socket or timer makes them hang, so stop early.
+    timeout-minutes: 15
 
     strategy:
       matrix:
@@ -55,11 +57,15 @@ jobs:
         run: npm run format:check
       - name: Check TypeScript declarations
         run: npm run typecheck
+      # Coverage limits are checked on the unit tests, which need no tunnel server.
+      - name: Unit tests with coverage limits
+        run: npm run coverage:unit
       - name: Checkout server
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: namecheap/mytunnel-server
-          ref: master
+          # Pinned: master as of 2025-11-27. A change there cannot break this CI; update it on purpose.
+          ref: 7d533b5d4d392f9e3e45ea904dec5a0844ef0375
           path: server
           persist-credentials: false
       - name: Start server

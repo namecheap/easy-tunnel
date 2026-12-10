@@ -19,14 +19,14 @@
     "dev:backend": "nodemon server.js",
     "dev": "DEBUG=mytunnel:* concurrently --raw npm:dev:backend npm:dev:client",
     "test": "mocha --trace-deprecation --timeout 15000 --exit -- easyTunnel.spec.js 'test/**/*.spec.js'",
-    "test:unit": "mocha --timeout 15000 --exit 'test/**/*.spec.js'",
+    "test:unit": "mocha --timeout 15000 'test/**/*.spec.js'",
     "test:integration": "mocha --trace-deprecation --timeout 15000 --exit easyTunnel.spec.js",
     "coverage": "c8 npm test",
     "coverage:unit": "c8 npm run test:unit",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "typecheck": "tsc -p test/types/cjs-interop && tsc -p test/types/cjs-require && tsc -p test/types/node16-esm && tsc -p test/types/node16-cjs",
-    "check": "npm run format:check && npm run typecheck && npm run test:unit",
+    "check": "npm run format:check && npm run typecheck && npm run coverage:unit",
     "prepare": "husky"
   },
   "dependencies": {

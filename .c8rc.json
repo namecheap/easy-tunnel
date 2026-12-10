@@ -2,5 +2,11 @@
   "all": true,
   "include": ["easyTunnel.js", "lib/**/*.js", "bin/**/*.js"],
   "reporter": ["text", "html", "lcov"],
-  "report-dir": "coverage"
+  "report-dir": "coverage",
+  "check-coverage": true,
+  "per-file": false,
+  "statements": 100,
+  "branches": 99,
+  "functions": 100,
+  "lines": 100
 }
