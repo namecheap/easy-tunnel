@@ -118,7 +118,22 @@ describe('CLI (bin/et.js)', () => {
     expect(stderr).to.contain('Invalid argument: `port` must be a number');
   });
 
+  it('fails with a clear message for --host without a scheme', async () => {
+    const { code, stderr } = await runCli(['--port', '3000', '--host', '127.0.0.1:8087']);
+    expect(code).to.equal(1);
+    expect(stderr.trim()).to.equal('error: host must be an http or https URL, for example https://tunnel.example');
+  });
+
   describe('with a tunnel server', () => {
+    it('accepts --local-max-retries Infinity', async () => {
+      server = await startFakeTunnelServer();
+      cli = startCli(
+        ['--port', String(local.port), '--host', server.apiUrl, '--local-max-retries', 'Infinity'],
+        /your url is: /,
+      );
+      await cli.ready;
+    });
+
     let server;
     let local;
     let cli;

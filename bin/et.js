@@ -75,6 +75,8 @@ const { argv } = yargs
     default: 15_000,
   })
   .require('port')
+  // Number() turns 'Infinity' into Infinity, the default of --local-max-retries.
+  .number('local-max-retries')
   .boolean('local-https')
   .boolean('allow-invalid-cert')
   .boolean('print-requests')
@@ -104,8 +106,14 @@ if (typeof argv.port !== 'number') {
     connect_timeout: argv.connectTimeout,
     idle_timeout: argv.idleTimeout,
   }).catch(err => {
-    throw err;
+    // For example a wrong option: print the message, not a stack trace.
+    console.error(`error: ${err.message}`);
+    process.exitCode = 1;
+    return null;
   });
+  if (!tunnel) {
+    return;
+  }
 
   tunnel.on('error', err => {
     throw err;
