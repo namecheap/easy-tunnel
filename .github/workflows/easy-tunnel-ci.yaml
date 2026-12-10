@@ -14,7 +14,23 @@ on:
 permissions:
   contents: read
 
+# For the whole workflow run, not per job: a job-level group would be shared by the matrix legs, which
+# would then cancel each other. A new push to a pull request cancels its older run. A run for master or
+# a release is never cancelled: it gets its own group.
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('{0}-pr-{1}', github.workflow, github.ref) || format('{0}-{1}', github.workflow, github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
+  actionlint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check the workflow files
+        run: docker run --rm -v "$PWD:/repo" --workdir /repo rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 -color
+
   build:
     runs-on: ubuntu-latest
 
@@ -60,6 +76,11 @@ jobs:
     runs-on: ubuntu-latest
     environment: npm_publish
     if: github.event_name == 'release'
+    # One publish at a time. GitHub keeps only one waiting job per group: if a third release is published
+    # while one publishes and one waits, the waiting one is cancelled and must be re-run.
+    concurrency:
+      group: publish
+      cancel-in-progress: false
     # id-token allows npm trusted publishing (OIDC); no npm token is stored.
     permissions:
       contents: read
