@@ -139,7 +139,7 @@ import easyTunnel, { Tunnel, BootstrapOpts } from '@namecheap/easy-tunnel';
 - `allow_invalid_cert` (boolean) Do not check the certificate of the local HTTPS server (ignores the cert, key and CA options).
 
 - `request_secure_tunnel` (boolean) Ask the server for a TLS connection between client and server. The server decides; see `is_tunnel_secure` in its response.
-- `local_max_retries` (number) Number of reconnect attempts when the local server is down. Default: `Infinity`. When they are used up, the tunnel emits `error` with `Local server unreachable`.
+- `local_max_retries` (number) Number of reconnect attempts to the local server, for each tunnel socket, when the local server is down. The count starts again after each successful connection. Default: `Infinity`. When one socket has used them up, the tunnel emits `error` with `Local server unreachable` once and then closes, so the tunnel server releases the tunnel. An error during a request (for example a reset connection) is not a retry: that tunnel socket is simply replaced.
 - `local_reconnect_delay` (number) Milliseconds between reconnect attempts to the local server. Default: `1000`.
 - `connect_timeout` (number) Milliseconds. Timeout for the request to the tunnel server, and time allowed without any open tunnel socket before the tunnel fails with `Tunnel timed out`. Default: `10000`. A closed socket is reopened after 1 second, so use more than `1000`.
 - `idle_timeout` (number) Milliseconds. An idle tunnel socket is closed and replaced after this time. Default: `15000`.
@@ -163,16 +163,16 @@ The `tunnel` instance emits the following events
 
 Errors you can get:
 
-| message                                                                                    | cause                                                                       |
-| ------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------- |
-| `connection refused: <host>:<port> (check your firewall settings)`                         | the client cannot open a tunnel socket to the server                        |
-| `Local server unreachable`                                                                 | the local server stayed down for `local_max_retries` attempts               |
-| `Tunnel timed out`                                                                         | no tunnel socket was open for `connect_timeout` milliseconds                |
-| `timeout of <n>ms exceeded`                                                                | the tunnel server did not answer the first request within `connect_timeout` |
-| `Tunnel closed before it was opened`                                                       | `close()` was called before the first tunnel socket was open                |
-| `TypeError` such as `port must be an integer from 1 to 65535`                              | a wrong option; nothing is sent to the server                               |
-| `cannot read local_cert: <path>` (or `local_key`, `local_ca`)                              | a certificate file of the options cannot be read                            |
-| the `message` from the server, or `localtunnel server returned an error, please try again` | the tunnel server refused the request                                       |
+| message                                                                                    | cause                                                                                                      |
+| ------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
+| `connection refused: <host>:<port> (check your firewall settings)`                         | the client cannot open a tunnel socket to the server                                                       |
+| `Local server unreachable`                                                                 | the local server stayed down for `local_max_retries` attempts of one tunnel socket; the tunnel then closes |
+| `Tunnel timed out`                                                                         | no tunnel socket was open for `connect_timeout` milliseconds                                               |
+| `timeout of <n>ms exceeded`                                                                | the tunnel server did not answer the first request within `connect_timeout`                                |
+| `Tunnel closed before it was opened`                                                       | `close()` was called before the first tunnel socket was open                                               |
+| `TypeError` such as `port must be an integer from 1 to 65535`                              | a wrong option; nothing is sent to the server                                                              |
+| `cannot read local_cert: <path>` (or `local_key`, `local_ca`)                              | a certificate file of the options cannot be read                                                           |
+| the `message` from the server, or `localtunnel server returned an error, please try again` | the tunnel server refused the request                                                                      |
 
 The `tunnel` instance has the following properties and methods
 

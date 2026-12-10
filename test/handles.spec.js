@@ -51,6 +51,26 @@ describe('open handles', () => {
     expect(code, stderr).to.equal(0);
   });
 
+  it('closes the tunnel when an error listener throws', async () => {
+    server = await startFakeTunnelServer();
+    const localPort = await getClosedPort();
+    // The listener throws, as the et CLI does; the tunnel must still be closed.
+    const script = `
+      const easyTunnel = require(${JSON.stringify(ENTRY)});
+      easyTunnel({ port: ${localPort}, host: ${JSON.stringify(server.apiUrl)}, local_max_retries: 0 }).then(tunnel => {
+        tunnel.on('error', e => { throw e; });
+        process.on('uncaughtException', e => {
+          setImmediate(() => {
+            process.stderr.write(JSON.stringify({ message: e.message, closed: tunnel.closed }));
+          });
+        });
+      });
+    `;
+    const { code, stderr } = await runChild(script);
+    expect(code, stderr).to.equal(0);
+    expect(JSON.parse(stderr)).to.deep.equal({ message: 'Local server unreachable', closed: true });
+  });
+
   it('the process exits by itself after a failed open', async () => {
     server = await startFakeTunnelServer();
     server.stopTunnelPort();

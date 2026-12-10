@@ -139,6 +139,93 @@ describe('easyTunnel (no external server)', () => {
   });
 
   describe('local server failures', () => {
+    it('closes the tunnel after "Local server unreachable"', async () => {
+      tunnel = await easyTunnel({
+        port: await getClosedPort(),
+        host: server.apiUrl,
+        local_max_retries: 2,
+        local_reconnect_delay: 20,
+      });
+      const socket = await server.socket();
+      const serverSocketClosed = waitFor(socket, 'close');
+      const events = [];
+      tunnel.on('error', e => events.push(`error: ${e.message}`));
+      const closed = waitFor(tunnel, 'close').then(() => events.push('close'));
+      await closed;
+      await serverSocketClosed;
+      expect(events).to.deep.equal(['error: Local server unreachable', 'close']);
+      expect(tunnel.closed).to.equal(true);
+    });
+
+    it('emits "Local server unreachable" once when several sockets fail', async () => {
+      await server.close();
+      server = await startFakeTunnelServer({ maxConn: 5 });
+      tunnel = await easyTunnel({
+        port: await getClosedPort(),
+        host: server.apiUrl,
+        local_max_retries: 1,
+        local_reconnect_delay: 20,
+      });
+      const errors = [];
+      tunnel.on('error', e => errors.push(e.message));
+      await waitFor(tunnel, 'close');
+      await new Promise(resolve => setTimeout(resolve, 200));
+      expect(errors).to.deep.equal(['Local server unreachable']);
+    });
+
+    it('gives each socket its own retries', async () => {
+      await server.close();
+      server = await startFakeTunnelServer({ maxConn: 4 });
+      const port = await getClosedPort();
+      // 3 retries 100 ms apart leave about 300 ms for the local server to start.
+      tunnel = await easyTunnel({ port, host: server.apiUrl, local_max_retries: 3, local_reconnect_delay: 100 });
+      const errors = [];
+      tunnel.on('error', e => errors.push(e.message));
+      // All 4 sockets fail at once; the local server starts during their retries.
+      await new Promise(resolve => setTimeout(resolve, 120));
+      const late = require('http').createServer((req, res) => res.end('late'));
+      await new Promise(resolve => late.listen(port, resolve));
+      try {
+        for (let i = 0; i < 4; i += 1) {
+          expect(await sendThroughTunnel(await server.socket(i))).to.contain('late');
+        }
+        expect(errors).to.deep.equal([]);
+      } finally {
+        late.closeAllConnections();
+        await new Promise(resolve => late.close(resolve));
+      }
+    });
+
+    it('does not report "Local server unreachable" when the local server resets one connection', async () => {
+      // A local server that accepts connections, but resets the first one when data arrives.
+      let resets = 0;
+      const resetting = net.createServer(socket => {
+        socket.on('error', () => {});
+        socket.once('data', () => {
+          if (resets === 0) {
+            resets += 1;
+            socket.resetAndDestroy();
+          } else {
+            socket.end('HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok');
+          }
+        });
+      });
+      await new Promise(resolve => resetting.listen(0, resolve));
+      try {
+        tunnel = await easyTunnel({ port: resetting.address().port, host: server.apiUrl, local_max_retries: 0 });
+        const errors = [];
+        tunnel.on('error', e => errors.push(e.message));
+        await sendThroughTunnel(await server.socket(0)).catch(() => {});
+        // The client replaces the tunnel socket, and the tunnel stays open.
+        await server.socket(1);
+        await new Promise(resolve => setTimeout(resolve, 500));
+        expect(errors).to.deep.equal([]);
+        expect(tunnel.closed).to.equal(false);
+      } finally {
+        resetting.close();
+      }
+    });
+
     it('emits "Local server unreachable" after local_max_retries attempts', async () => {
       const closedPort = await getClosedPort();
       tunnel = await easyTunnel({
