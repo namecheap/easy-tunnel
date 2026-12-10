@@ -307,7 +307,7 @@ describe('CLI (bin/et.js)', () => {
     });
 
     it('opens the tunnel url with --open', async function () {
-      // openurl runs `open` or `xdg-open` only on macOS and Linux; elsewhere the fake below would not apply.
+      // The CLI runs `open` or `xdg-open` only on macOS and Linux; elsewhere the fake below would not apply.
       if (!['darwin', 'linux'].includes(process.platform)) {
         this.skip();
       }
@@ -328,7 +328,8 @@ describe('CLI (bin/et.js)', () => {
         while (!fs.existsSync(opened) || fs.readFileSync(opened, 'utf8') === '') {
           await new Promise(resolve => setTimeout(resolve, 20));
         }
-        expect(fs.readFileSync(opened, 'utf8')).to.equal('http://fake.tunnel.test');
+        // The normalized url: new URL() adds the trailing slash.
+        expect(fs.readFileSync(opened, 'utf8')).to.equal('http://fake.tunnel.test/');
       } finally {
         fs.rmSync(dir, { recursive: true, force: true });
       }

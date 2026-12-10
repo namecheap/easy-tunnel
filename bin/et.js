@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 
-const openurl = require('openurl');
 const yargs = require('yargs');
 
 const easyTunnel = require('../easyTunnel');
+const openInBrowser = require('../lib/openInBrowser');
 const { version } = require('../package');
 
 const { argv } = yargs
@@ -189,9 +189,8 @@ const fail = (err, tunnel) => {
   }
 
   if (argv.open) {
-    // easyTunnel() accepts only an http or https url from the tunnel server, so the url cannot make the
-    // system opener open a local file, start an app, or pass an option such as -a.
-    openurl.open(tunnel.url);
+    // Opens only http(s) urls, as one argument and without a shell; easyTunnel() also checked the url.
+    openInBrowser(tunnel.url);
   }
 
   if (argv['print-requests']) {

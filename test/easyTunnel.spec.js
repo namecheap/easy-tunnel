@@ -223,6 +223,71 @@ describe('easyTunnel (no external server)', () => {
       expect(errors).to.deep.equal([]);
     });
 
+    it('emits dead once and opens one new socket when the local server closes the connection', async () => {
+      tunnel = await easyTunnel({ port: local.port, host: server.apiUrl });
+      for (let i = 0; i < 3; i += 1) {
+        expect(await sendThroughTunnel(await server.socket(i), { path: `/r${i}` })).to.contain(`GET /r${i}`);
+      }
+      await server.socket(3);
+      // A negative check: one dead socket must not be replaced twice (the reopen comes after 1 s).
+      await new Promise(resolve => setTimeout(resolve, 1200));
+      expect(server.sockets).to.have.length(4);
+    });
+
+    it('destroys the local connection when the tunnel socket closes', async () => {
+      const localClosed = new Promise(resolve => {
+        local.server.once('connection', socket => socket.once('close', resolve));
+      });
+      tunnel = await easyTunnel({ port: local.port, host: server.apiUrl });
+      (await server.socket()).destroy();
+      await localClosed;
+    });
+
+    [false, true].forEach(withLocalHost => {
+      it(`proxies a 1 MiB body in both directions unchanged${withLocalHost ? ' with local_host' : ''}`, async () => {
+        const crypto = require('crypto');
+        const sha = data => crypto.createHash('sha256').update(data).digest('hex');
+        const requestBody = crypto.randomBytes(1024 * 1024);
+        const responseBody = crypto.randomBytes(1024 * 1024);
+        let received = null;
+        const big = require('http').createServer((req, res) => {
+          const parts = [];
+          req.on('data', d => parts.push(d));
+          req.on('end', () => {
+            received = Buffer.concat(parts);
+            res.writeHead(200, { 'content-length': responseBody.length, connection: 'close' });
+            res.end(responseBody);
+          });
+        });
+        await new Promise(resolve => big.listen(0, resolve));
+        try {
+          tunnel = await easyTunnel({
+            port: big.address().port,
+            host: server.apiUrl,
+            ...(withLocalHost ? { local_host: '127.0.0.1' } : {}),
+          });
+          const socket = await server.socket();
+          const raw = await new Promise((resolve, reject) => {
+            const parts = [];
+            socket.on('data', d => parts.push(d));
+            socket.once('end', () => resolve(Buffer.concat(parts)));
+            socket.once('error', reject);
+            socket.write(
+              `POST /upload HTTP/1.1\r\nHost: fake.tunnel.test\r\nContent-Length: ${requestBody.length}\r\nConnection: close\r\n\r\n`,
+            );
+            socket.write(requestBody);
+          });
+          const headerEnd = raw.indexOf('\r\n\r\n');
+          expect(raw.subarray(0, headerEnd).toString('latin1')).to.match(/^HTTP\/1\.1 200 OK/);
+          expect(sha(raw.subarray(headerEnd + 4))).to.equal(sha(responseBody));
+          expect(sha(received)).to.equal(sha(requestBody));
+        } finally {
+          big.closeAllConnections();
+          await new Promise(resolve => big.close(resolve));
+        }
+      });
+    });
+
     it('opens a new tunnel socket after a request finishes', async () => {
       tunnel = await easyTunnel({ port: local.port, host: server.apiUrl });
       const first = await server.socket(0);
