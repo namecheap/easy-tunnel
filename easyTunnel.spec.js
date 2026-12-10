@@ -333,10 +333,10 @@ describe('localtunnel', () => {
         localSocket.destroy();
       });
 
+      // connect_timeout must be longer than the 1 s reopen delay, or the tunnel times out first.
       easyTunnel({
         port: fakePort,
         host: fakeHost,
-        connect_timeout: 1000,
       })
         .then(_tunnel => (tunnel = _tunnel))
         .catch(done);
