@@ -1,0 +1,178 @@
+'use strict';
+
+const { expect } = require('chai');
+const { spawn } = require('child_process');
+const path = require('path');
+
+const { version } = require('../package.json');
+const { startFakeTunnelServer, sendThroughTunnel, startEchoServer } = require('./helpers/fakeTunnelServer');
+
+const CLI = path.join(__dirname, '..', 'bin', 'et.js');
+
+/**
+ * Clean environment: yargs reads every option from env vars (PORT, HOST, ...).
+ * NODE_V8_COVERAGE is kept so that `npm run coverage` also measures the CLI.
+ */
+function cleanEnv(extra = {}) {
+  const env = { PATH: process.env.PATH, ...extra };
+  if (process.env.NODE_V8_COVERAGE) env.NODE_V8_COVERAGE = process.env.NODE_V8_COVERAGE;
+  return env;
+}
+
+/** Runs the CLI to completion. */
+function runCli(args, env = cleanEnv()) {
+  return new Promise(resolve => {
+    const child = spawn(process.execPath, [CLI, ...args], { env });
+    let stdout = '';
+    let stderr = '';
+    child.stdout.on('data', d => {
+      stdout += d;
+    });
+    child.stderr.on('data', d => {
+      stderr += d;
+    });
+    child.on('close', code => resolve({ code, stdout, stderr }));
+  });
+}
+
+/** Starts the CLI and resolves once stdout matches `pattern`. Call `stop()` when done. */
+function startCli(args, pattern, env = cleanEnv()) {
+  const child = spawn(process.execPath, [CLI, ...args], { env });
+  let stdout = '';
+  let stderr = '';
+  child.stderr.on('data', d => {
+    stderr += d;
+  });
+  const ready = new Promise((resolve, reject) => {
+    child.stdout.on('data', d => {
+      stdout += d;
+      if (pattern.test(stdout)) resolve();
+    });
+    child.on('close', code => reject(new Error(`CLI exited with ${code}: ${stderr}`)));
+  });
+  return {
+    ready,
+    output: () => stdout,
+    waitForOutput(re) {
+      return new Promise(resolve => {
+        const check = () => (re.test(stdout) ? resolve() : setTimeout(check, 10));
+        check();
+      });
+    },
+    stop() {
+      child.removeAllListeners('close');
+      child.kill();
+    },
+  };
+}
+
+describe('CLI (bin/et.js)', () => {
+  it('prints the package version', async () => {
+    const { code, stdout } = await runCli(['--version']);
+    expect(code).to.equal(0);
+    expect(stdout.trim()).to.equal(version);
+  });
+
+  it('prints help with all options', async () => {
+    const { code, stdout } = await runCli(['--help']);
+    expect(code).to.equal(0);
+    [
+      '--port',
+      '--host',
+      '--subdomain',
+      '--local-host',
+      '--local-https',
+      '--local-cert',
+      '--local-key',
+      '--local-ca',
+      '--allow-invalid-cert',
+      '--open',
+      '--print-requests',
+      '--request-secure-tunnel',
+      '--local-max-retries',
+      '--connect-timeout',
+      '--idle-timeout',
+    ].forEach(option => expect(stdout).to.contain(option));
+  });
+
+  it('fails without --port', async () => {
+    const { code, stderr } = await runCli([]);
+    expect(code).to.not.equal(0);
+    expect(stderr).to.contain('Missing required argument: p');
+  });
+
+  it('fails when --port is not a number', async () => {
+    const { code, stderr } = await runCli(['--port', 'abc']);
+    expect(code).to.equal(1);
+    expect(stderr).to.contain('Invalid argument: `port` must be a number');
+  });
+
+  describe('with a tunnel server', () => {
+    let server;
+    let local;
+    let cli;
+
+    beforeEach(async () => {
+      local = await startEchoServer();
+    });
+
+    afterEach(async () => {
+      if (cli) cli.stop();
+      cli = undefined;
+      await server.close();
+      await local.close();
+    });
+
+    it('prints the tunnel url', async () => {
+      server = await startFakeTunnelServer();
+      cli = startCli(['--port', String(local.port), '--host', server.apiUrl], /your url is: /);
+      await cli.ready;
+      expect(cli.output()).to.contain('your url is: http://fake.tunnel.test');
+      expect(cli.output()).not.to.contain('cachedUrl');
+    });
+
+    it('prints the cached url when the server returns one', async () => {
+      server = await startFakeTunnelServer({ body: { cached_url: 'http://cache.test/fake' } });
+      cli = startCli(['--port', String(local.port), '--host', server.apiUrl], /your cachedUrl is: /);
+      await cli.ready;
+      expect(cli.output()).to.contain('your cachedUrl is: http://cache.test/fake');
+    });
+
+    it('requests the subdomain and secure tunnel that are passed', async () => {
+      server = await startFakeTunnelServer();
+      cli = startCli(
+        ['--port', String(local.port), '--host', server.apiUrl, '--subdomain', 'demo', '--secure'],
+        /your url is: /,
+      );
+      await cli.ready;
+      expect(server.apiRequests).to.deep.equal(['/demo?secureTunnel']);
+    });
+
+    it('reads options from environment variables', async () => {
+      server = await startFakeTunnelServer();
+      cli = startCli([], /your url is: /, cleanEnv({ PORT: String(local.port), HOST: server.apiUrl }));
+      await cli.ready;
+      expect(server.apiRequests).to.deep.equal(['/?new']);
+    });
+
+    it('reads multi-word options from environment variables', async () => {
+      server = await startFakeTunnelServer();
+      cli = startCli(
+        [],
+        /your url is: /,
+        cleanEnv({ PORT: String(local.port), HOST: server.apiUrl, LOCAL_HOST: '127.0.0.1' }),
+      );
+      await cli.ready;
+      const response = await sendThroughTunnel(await server.socket());
+      expect(response).to.contain('host=127.0.0.1');
+    });
+
+    it('prints requests with --print-requests', async () => {
+      server = await startFakeTunnelServer();
+      cli = startCli(['--port', String(local.port), '--host', server.apiUrl, '--print-requests'], /your url is: /);
+      await cli.ready;
+      await sendThroughTunnel(await server.socket(), { method: 'PUT', path: '/printed' });
+      await cli.waitForOutput(/PUT \/printed/);
+    });
+  });
+});

@@ -1,0 +1,6 @@
+{
+  "all": true,
+  "include": ["easyTunnel.js", "lib/**/*.js", "bin/**/*.js"],
+  "reporter": ["text", "html", "lcov"],
+  "report-dir": "coverage"
+}

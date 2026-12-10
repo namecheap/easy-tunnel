@@ -1,0 +1,141 @@
+'use strict';
+
+const http = require('http');
+const net = require('net');
+
+/**
+ * A small in-process stand-in for mytunnel-server.
+ *
+ * - `apiUrl` answers the client's `GET /?new` or `GET /<subdomain>` request with JSON.
+ * - The tunnel port accepts the client's raw TCP sockets. Tests write raw HTTP requests
+ *   into these sockets, exactly as the real server does for a public request.
+ *
+ * Nothing leaves the machine, so tests that use it need no network and no external server.
+ */
+async function startFakeTunnelServer({ maxConn = 1, status = 200, body = {}, apiDelayMs = 0 } = {}) {
+  const sockets = [];
+  const apiRequests = [];
+
+  const tunnelServer = net.createServer(socket => {
+    sockets.push(socket);
+    socket.on('error', () => {});
+  });
+  await new Promise(resolve => tunnelServer.listen(0, '127.0.0.1', resolve));
+  const tunnelPort = tunnelServer.address().port;
+
+  const apiServer = http.createServer((req, res) => {
+    apiRequests.push(req.url);
+    const send = () => {
+      res.writeHead(status, { 'content-type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          id: 'fake',
+          ip: '127.0.0.1',
+          port: tunnelPort,
+          max_conn_count: maxConn,
+          is_tunnel_secure: false,
+          url: 'http://fake.tunnel.test',
+          ...body,
+        }),
+      );
+    };
+    if (apiDelayMs) setTimeout(send, apiDelayMs);
+    else send();
+  });
+  await new Promise(resolve => apiServer.listen(0, '127.0.0.1', resolve));
+  const apiUrl = `http://127.0.0.1:${apiServer.address().port}`;
+
+  return {
+    apiUrl,
+    tunnelPort,
+    apiRequests,
+    sockets,
+    /**
+     * Resolves with the tunnel socket at `index`, waiting until the client has opened it.
+     * The client can see its socket connect before this server sees the connection.
+     */
+    async socket(index = 0) {
+      while (!sockets[index]) {
+        await new Promise(resolve => setTimeout(resolve, 5));
+      }
+      return sockets[index];
+    },
+    /**
+     * Stops accepting new tunnel sockets; already open sockets stay open.
+     * Does not wait: `close` calls back only after every open socket has closed.
+     */
+    stopTunnelPort() {
+      tunnelServer.close();
+    },
+    async close() {
+      sockets.forEach(s => s.destroy());
+      await Promise.all([
+        new Promise(resolve => (tunnelServer.listening ? tunnelServer.close(() => resolve()) : resolve())),
+        new Promise(resolve => {
+          apiServer.closeAllConnections();
+          apiServer.close(() => resolve());
+        }),
+      ]);
+    },
+  };
+}
+
+/**
+ * Writes a raw HTTP/1.1 request into a tunnel socket, as the tunnel server would,
+ * and resolves with the raw response text once the local server closes the connection.
+ */
+function sendThroughTunnel(socket, { method = 'GET', path = '/', host = 'fake.tunnel.test', body = '' } = {}) {
+  return new Promise((resolve, reject) => {
+    let response = '';
+    socket.setEncoding('utf8');
+    socket.on('data', chunk => {
+      response += chunk;
+    });
+    socket.once('end', () => resolve(response));
+    socket.once('close', () => resolve(response));
+    socket.once('error', reject);
+    const headers = [
+      `${method} ${path} HTTP/1.1`,
+      `Host: ${host}`,
+      'Connection: close',
+      `Content-Length: ${Buffer.byteLength(body)}`,
+      '',
+      '',
+    ].join('\r\n');
+    socket.write(headers + body);
+  });
+}
+
+/** Starts a local HTTP server that echoes the request line, Host header and body. */
+async function startEchoServer() {
+  const server = http.createServer((req, res) => {
+    let body = '';
+    req.on('data', chunk => {
+      body += chunk;
+    });
+    req.on('end', () => {
+      res.end(`${req.method} ${req.url} host=${req.headers.host} body=${body}`);
+    });
+  });
+  // No host: listen on all addresses, so `localhost` works whether it resolves to 127.0.0.1 or ::1.
+  await new Promise(resolve => server.listen(0, resolve));
+  return {
+    server,
+    port: server.address().port,
+    close() {
+      server.closeAllConnections();
+      return new Promise(resolve => server.close(() => resolve()));
+    },
+  };
+}
+
+/** Returns a TCP port on 127.0.0.1 that nothing listens on. */
+async function getClosedPort() {
+  const server = net.createServer();
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  await new Promise(resolve => server.close(resolve));
+  return port;
+}
+
+module.exports = { startFakeTunnelServer, sendThroughTunnel, startEchoServer, getClosedPort };

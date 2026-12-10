@@ -18,7 +18,15 @@
     "dev:client": "nodemon --inspect ./bin/et.js --port 3001 --host http://lvh.me:8087 --subdomain test --open",
     "dev:backend": "nodemon server.js",
     "dev": "DEBUG=mytunnel:* concurrently --raw npm:dev:backend npm:dev:client",
-    "test": "mocha --trace-deprecation --timeout 15000 --exit -- *.spec.js",
+    "test": "mocha --trace-deprecation --timeout 15000 --exit -- easyTunnel.spec.js 'test/**/*.spec.js'",
+    "test:unit": "mocha --timeout 15000 --exit 'test/**/*.spec.js'",
+    "test:integration": "mocha --trace-deprecation --timeout 15000 --exit easyTunnel.spec.js",
+    "coverage": "c8 npm test",
+    "coverage:unit": "c8 npm run test:unit",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "tsc -p test/types",
+    "check": "npm run format:check && npm run typecheck && npm run test:unit",
     "prepare": "husky"
   },
   "dependencies": {
@@ -31,6 +39,8 @@
   "devDependencies": {
     "@commitlint/cli": "^19.8.1",
     "@commitlint/config-conventional": "^19.8.1",
+    "@types/node": "^20.19.43",
+    "c8": "^12.0.0",
     "chai": "^4.5.0",
     "chai-string": "^1.6.0",
     "concurrently": "^9.2.0",
@@ -41,7 +51,8 @@
     "nodemon": "^3.1.14",
     "prettier": "^3.6.2",
     "semantic-release": "^25.0.9",
-    "supertest": "^7.1.1"
+    "supertest": "^7.1.1",
+    "typescript": "^5.9.3"
   },
   "overrides": {
     "conventional-changelog-conventionalcommits": ">= 8.0.0",
