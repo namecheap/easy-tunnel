@@ -145,17 +145,27 @@ describe('CLI (bin/et.js)', () => {
       [['--port', '0'], 'port must be an integer from 1 to 65535'],
       [['--port', '70000'], 'port must be an integer from 1 to 65535'],
       [['--port', '3.5'], 'port must be an integer from 1 to 65535'],
-      [['--port', '3000', '--connect-timeout', 'abc'], 'connect-timeout must be a number of milliseconds, 0 or more'],
-      [['--port', '3000', '--idle-timeout', '-1'], 'idle-timeout must be a number of milliseconds, 0 or more'],
+      [
+        ['--port', '3000', '--connect-timeout', 'abc'],
+        'connect-timeout must be a number of milliseconds from 0 to 2147483647',
+      ],
+      [
+        ['--port', '3000', '--idle-timeout', '-1'],
+        'idle-timeout must be a number of milliseconds from 0 to 2147483647',
+      ],
       [
         ['--port', '3000', '--local-max-retries', '1.5'],
         'local-max-retries must be an integer of 0 or more, or Infinity',
       ],
       [
         ['--port', '3000', '--local-reconnect-delay', 'abc'],
-        'local-reconnect-delay must be a number of milliseconds, 0 or more',
+        'local-reconnect-delay must be a number of milliseconds from 0 to 2147483647',
       ],
       [['--port', '3000', '--max-conn', '0'], 'max-conn must be an integer of 1 or more'],
+      [
+        ['--port', '3000', '--connect-timeout', '1e10'],
+        'connect-timeout must be a number of milliseconds from 0 to 2147483647',
+      ],
     ].forEach(([args, message]) => {
       it(`rejects ${args.slice(-2).join(' ')}`, async () => {
         server = await startFakeTunnelServer();
@@ -397,7 +407,8 @@ describe('CLI (bin/et.js)', () => {
 
     it('exits with 1 and one line when the tunnel fails later', async () => {
       server = await startFakeTunnelServer();
-      const child = startCli(['--port', String(local.port), '--host', server.apiUrl], /your url is: /);
+      cli = startCli(['--port', String(local.port), '--host', server.apiUrl], /your url is: /);
+      const child = cli;
       await child.ready;
       const socket = await server.socket();
       server.stopTunnelPort();
@@ -411,8 +422,7 @@ describe('CLI (bin/et.js)', () => {
 
     it('passes --local-reconnect-delay to the tunnel', async () => {
       server = await startFakeTunnelServer();
-      const started = Date.now();
-      const child = startCli(
+      cli = startCli(
         [
           '--port',
           String(await getClosedPort()),
@@ -425,16 +435,18 @@ describe('CLI (bin/et.js)', () => {
         ],
         /your url is: /,
       );
+      const child = cli;
       await child.ready;
+      // Measured from the open tunnel, not from process start: with the default delay this takes 1 s.
+      const started = Date.now();
       expect(await child.exited()).to.equal(1);
       expect(child.errors()).to.contain('error: Local server unreachable');
-      expect(Date.now() - started).to.be.below(1000);
+      expect(Date.now() - started).to.be.below(800);
     });
 
     it('reads LOCAL_RECONNECT_DELAY from the environment', async () => {
       server = await startFakeTunnelServer();
-      const started = Date.now();
-      const child = startCli(
+      cli = startCli(
         [],
         /your url is: /,
         cleanEnv({
@@ -444,10 +456,13 @@ describe('CLI (bin/et.js)', () => {
           LOCAL_RECONNECT_DELAY: '10',
         }),
       );
+      const child = cli;
       await child.ready;
+      // Measured from the open tunnel, not from process start: with the default delay this takes 1 s.
+      const started = Date.now();
       expect(await child.exited()).to.equal(1);
       expect(child.errors()).to.contain('error: Local server unreachable');
-      expect(Date.now() - started).to.be.below(1000);
+      expect(Date.now() - started).to.be.below(800);
     });
 
     it('prints requests with --print-requests', async () => {

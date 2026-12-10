@@ -89,9 +89,10 @@ const { argv } = yargs
     if (!isInteger(args.port, 1, 65535)) {
       throw new Error('Invalid argument: port must be an integer from 1 to 65535');
     }
+    // Node timers take at most 2147483647 ms; a larger value would fire after 1 ms.
     ['connect-timeout', 'idle-timeout', 'local-reconnect-delay'].forEach(name => {
-      if (!(Number.isFinite(args[name]) && args[name] >= 0)) {
-        throw new Error(`Invalid argument: ${name} must be a number of milliseconds, 0 or more`);
+      if (!(Number.isFinite(args[name]) && args[name] >= 0 && args[name] <= 2147483647)) {
+        throw new Error(`Invalid argument: ${name} must be a number of milliseconds from 0 to 2147483647`);
       }
     });
     const retries = args['local-max-retries'];
@@ -123,7 +124,8 @@ const fail = (err, tunnel) => {
   const message = err.isAxiosError ? `cannot reach the tunnel server at ${argv.host}: ${err.message}` : err.message;
   console.error(`error: ${printable(message)}`);
   if (process.env.DEBUG && err.stack) {
-    console.error(err.stack);
+    // The stack starts with the message, which can be server text: keep its line breaks, drop other controls.
+    console.error(String(err.stack).replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/g, ' '));
   }
   process.exitCode = 1;
   if (tunnel) {
