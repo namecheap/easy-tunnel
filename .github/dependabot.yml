@@ -11,11 +11,6 @@ updates:
       prefix: fix
       prefix-development: chore
       include: scope
-    ignore:
-      # mocha 12 needs Node ^20.19.0 || >=22.12.0, and CI still tests Node 18.
-      # Remove this entry when Node 18 support is dropped.
-      - dependency-name: mocha
-        versions: ['>=12.0.0']
     groups:
       production:
         dependency-type: production

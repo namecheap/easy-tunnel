@@ -36,22 +36,29 @@
     "concurrently": "^9.2.0",
     "husky": "^9.1.7",
     "lint-staged": "^16.1.2",
-    "mocha": "^11.7.1",
+    "mocha": "^12.0.3",
     "nock": "^14.0.5",
-    "nodemon": "^3.1.10",
+    "nodemon": "^3.1.14",
     "prettier": "^3.6.2",
     "semantic-release": "^25.0.9",
     "supertest": "^7.1.1"
   },
   "overrides": {
-    "conventional-changelog-conventionalcommits": ">= 8.0.0"
+    "conventional-changelog-conventionalcommits": ">= 8.0.0",
+    "mocha": {
+      "glob": "^14.0.6",
+      "minimatch": "^11.0.8"
+    },
+    "nodemon": {
+      "minimatch": "^11.0.8"
+    }
   },
   "publishConfig": {
     "access": "public",
     "registry": "https://registry.npmjs.org/"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=20.19.0"
   },
   "files": [
     "bin/",
