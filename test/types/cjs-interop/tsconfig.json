@@ -2,11 +2,11 @@
   "compilerOptions": {
     "strict": true,
     "noEmit": true,
-    "esModuleInterop": true,
-    "module": "commonjs",
     "target": "es2022",
     "types": ["node"],
-    "skipLibCheck": false
+    "skipLibCheck": false,
+    "module": "commonjs",
+    "esModuleInterop": true
   },
   "files": ["index.ts"]
 }

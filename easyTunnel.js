@@ -10,3 +10,6 @@ module.exports = function easyTunnel(arg1, arg2, arg3) {
   }
   return new Promise((resolve, reject) => client.open(err => (err ? reject(err) : resolve(client))));
 };
+
+// For code compiled from `import easyTunnel from` without esModuleInterop, which reads `.default`.
+module.exports.default = module.exports;

@@ -1,5 +1,6 @@
-// Compile-only checks for easyTunnel.d.ts: `npm run typecheck`. This file never runs.
-import easyTunnel, { BootstrapOpts, RequestInfo, Tunnel } from '../../easyTunnel';
+// Compile-only checks for easyTunnel.d.ts (`npm run typecheck`), for a CommonJS project with
+// esModuleInterop. This file never runs.
+import easyTunnel, { BootstrapOpts, RequestInfo, Tunnel } from '../../../easyTunnel';
 
 async function promiseForms(): Promise<void> {
   const a: Tunnel = await easyTunnel({ port: 3000 });

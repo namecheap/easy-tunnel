@@ -61,7 +61,7 @@ npm run coverage
 
 The report is printed and written to `coverage/index.html`.
 
-**TypeScript declarations**: `test/types/index.ts` is compiled, never run. It fails when `easyTunnel.d.ts` does not match the documented API.
+**TypeScript declarations**: `test/types/` has one setup per kind of consumer: CommonJS with and without `esModuleInterop`, and `module: node16` as ES module and as CommonJS. They are compiled, never run, and fail when `easyTunnel.d.ts` does not match the API or the way the package is loaded.
 
 ```bash
 npm run typecheck
@@ -94,7 +94,7 @@ Debug logs of the library: `DEBUG=mytunnel:* et --port 3000`.
 1. `npm run check` passes (the `pre-push` hook runs it).
 2. With mytunnel-server running: `npm run coverage` passes, and coverage of the files you changed does not go down.
 3. A bug fix has a test that fails without the fix.
-4. A change to options, events or errors also updates `README.md`, `easyTunnel.d.ts`, `test/types/index.ts` and, for the CLI, `bin/et.js` and `test/cli.spec.js`.
+4. A change to options, events or errors also updates `README.md`, `easyTunnel.d.ts`, the type tests in `test/types/` and, for the CLI, `bin/et.js` and `test/cli.spec.js`.
 5. Commit messages follow Conventional Commits. The types tell the maintainer which version to release next:
    - `fix:` → patch, `feat:` → minor, a `BREAKING CHANGE:` footer → major.
    - `chore:`, `ci:`, `docs:`, `test:`, `build:`, `refactor:`, `style:` → no new version needed.

@@ -126,10 +126,15 @@ const easyTunnel = require('@namecheap/easy-tunnel');
 })();
 ```
 
-TypeScript declarations are included (`easyTunnel.d.ts`):
+TypeScript declarations are included (`easyTunnel.d.ts`). The package is CommonJS; import it in the way that fits your project:
 
 ```ts
+// ES module, or CommonJS with esModuleInterop
 import easyTunnel, { Tunnel, BootstrapOpts } from '@namecheap/easy-tunnel';
+
+// CommonJS without esModuleInterop
+import easyTunnel = require('@namecheap/easy-tunnel');
+const opts: easyTunnel.BootstrapOpts = { port: 3000 };
 ```
 
 #### options
