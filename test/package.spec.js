@@ -66,4 +66,45 @@ describe('package entry', () => {
       });
     });
   });
+
+  describe('package metadata', () => {
+    const pkg = require('../package.json');
+
+    it('has no pump and no openurl dependency', () => {
+      expect(Object.keys(pkg.dependencies).sort()).to.deep.equal(['axios', 'debug', 'yargs']);
+    });
+
+    it('has a git+https repository url, bugs, homepage and keywords, and no empty contributors', () => {
+      expect(pkg.repository.url).to.equal('git+https://github.com/namecheap/easy-tunnel.git');
+      expect(pkg.bugs.url).to.equal('https://github.com/namecheap/easy-tunnel/issues');
+      expect(pkg.homepage).to.match(/^https:\/\/github\.com\/namecheap\/easy-tunnel/);
+      expect(pkg.keywords).to.include.members(['tunnel', 'localhost', 'localtunnel', 'expose', 'webhook']);
+      expect(pkg).not.to.have.property('contributors');
+    });
+
+    it('the published files are the expected list', function () {
+      this.timeout(30000);
+      const out = execFileSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], {
+        cwd: path.join(__dirname, '..'),
+        encoding: 'utf8',
+      });
+      const files = JSON.parse(out)[0]
+        .files.map(file => file.path)
+        .sort();
+      expect(files).to.deep.equal([
+        'LICENSE',
+        'README.md',
+        'bin/et.js',
+        'easyTunnel.d.ts',
+        'easyTunnel.js',
+        'lib/HeaderHostTransformer.js',
+        'lib/Tunnel.js',
+        'lib/TunnelCluster.js',
+        'lib/openInBrowser.js',
+        'lib/validateOptions.js',
+        'lib/validateServerInfo.js',
+        'package.json',
+      ]);
+    });
+  });
 });
