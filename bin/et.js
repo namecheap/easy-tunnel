@@ -102,6 +102,14 @@ if (typeof argv.port !== 'number') {
     throw err;
   });
 
+  // Close the tunnel sockets cleanly on Ctrl+C or a stop signal, so the server releases the tunnel at once.
+  const shutdown = () => {
+    tunnel.close();
+    process.exit(0);
+  };
+  process.once('SIGINT', shutdown);
+  process.once('SIGTERM', shutdown);
+
   console.log('your url is: %s', tunnel.url);
 
   /**

@@ -1,6 +1,7 @@
 'use strict';
 
 const { expect } = require('chai');
+const net = require('net');
 
 const Tunnel = require('../lib/Tunnel');
 const { startFakeTunnelServer, getClosedPort } = require('./helpers/fakeTunnelServer');
@@ -77,6 +78,11 @@ describe('Tunnel', () => {
       });
     });
 
+    it('takes remote_host from an IPv6 host URL without brackets', () => {
+      const info = new Tunnel({ port: 3000, host: 'http://[::1]:8087' })._getInfo({ id: 'abc', port: 4000, url: 'u' });
+      expect(info.remote_host).to.equal('::1');
+    });
+
     it('defaults to one connection and a 15 s idle timeout', () => {
       const info = new Tunnel({ port: 3000 })._getInfo({ id: 'abc', port: 4000, url: 'u' });
       expect(info.max_conn).to.equal(1);
@@ -149,6 +155,18 @@ describe('Tunnel', () => {
       server = await startFakeTunnelServer({ apiDelayMs: 2000 });
       const err = await openTunnel(new Tunnel({ port: 3000, host: server.apiUrl, connect_timeout: 200 })).catch(e => e);
       expect(err.message).to.equal('timeout of 200ms exceeded');
+    });
+
+    it('fails when the server accepts the connection but never answers', async () => {
+      const silent = net.createServer(socket => socket.on('error', () => {}));
+      await new Promise(resolve => silent.listen(0, '127.0.0.1', resolve));
+      try {
+        const host = `http://127.0.0.1:${silent.address().port}`;
+        const err = await openTunnel(new Tunnel({ port: 3000, host, connect_timeout: 200 })).catch(e => e);
+        expect(err.message).to.equal('timeout of 200ms exceeded');
+      } finally {
+        silent.close();
+      }
     });
 
     it('fails when the server API port is closed', async () => {

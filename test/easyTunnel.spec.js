@@ -187,6 +187,14 @@ describe('easyTunnel (no external server)', () => {
       expect(err.message).to.match(/^connection refused: 127\.0\.0\.1:\d+/);
     });
 
+    it('fails with "Tunnel timed out" when no tunnel socket opens within connect_timeout', async () => {
+      await server.close();
+      // `.invalid` never resolves (RFC 6761), so the tunnel socket never connects.
+      server = await startFakeTunnelServer({ body: { ip: 'tunnel.invalid' } });
+      const err = await easyTunnel({ port: local.port, host: server.apiUrl, connect_timeout: 300 }).catch(e => e);
+      expect(err.message).to.equal('Tunnel timed out');
+    });
+
     it('fails with connection refused when the tunnel port is closed at start', async () => {
       await server.close();
       server = await startFakeTunnelServer({ body: { port: await getClosedPort() } });
@@ -212,6 +220,21 @@ describe('easyTunnel (no external server)', () => {
       tunnel.close();
       await new Promise(resolve => setTimeout(resolve, 1500));
       expect(server.sockets).to.have.length(1);
+    });
+
+    it('emits no error after close, also when a socket died just before', async () => {
+      tunnel = await easyTunnel({ port: local.port, host: server.apiUrl, connect_timeout: 300 });
+      const errors = [];
+      tunnel.on('error', e => errors.push(e.message));
+      const socket = await server.socket();
+      server.stopTunnelPort();
+      const dead = waitFor(tunnel.tunnelCluster, 'dead');
+      socket.destroy();
+      await dead;
+      tunnel.close();
+      // Longer than connect_timeout and the 1 s reopen delay.
+      await new Promise(resolve => setTimeout(resolve, 1500));
+      expect(errors).to.deep.equal([]);
     });
 
     it('reports an error when closed before the first socket opens', async () => {

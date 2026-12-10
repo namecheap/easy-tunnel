@@ -42,6 +42,8 @@ Thats it! It will connect to the tunnel server, setup the tunnel, and tell you w
 
 You can restart your local server all you want, `et` is smart enough to detect this and reconnect once it is back.
 
+Press Ctrl+C to close the tunnel.
+
 ### Options
 
 | Option                                | Default                 | Description                                                                        |
@@ -125,7 +127,7 @@ import easyTunnel, { Tunnel, BootstrapOpts } from '@namecheap/easy-tunnel';
 - `request_secure_tunnel` (boolean) Ask the server for a TLS connection between client and server. The server decides; see `is_tunnel_secure` in its response.
 - `local_max_retries` (number) Number of reconnect attempts when the local server is down. Default: `Infinity`. When they are used up, the tunnel emits `error` with `Local server unreachable`.
 - `local_reconnect_delay` (number) Milliseconds between reconnect attempts to the local server. Default: `1000`.
-- `connect_timeout` (number) Milliseconds. Timeout for the request to the tunnel server, and time allowed without any open tunnel socket before the tunnel fails with `Tunnel timed out`. Default: `10000`.
+- `connect_timeout` (number) Milliseconds. Timeout for the request to the tunnel server, and time allowed without any open tunnel socket before the tunnel fails with `Tunnel timed out`. Default: `10000`. A closed socket is reopened after 1 second, so use more than `1000`.
 - `idle_timeout` (number) Milliseconds. An idle tunnel socket is closed and replaced after this time. Default: `15000`.
 
 Refer to [tls.createSecureContext](https://nodejs.org/api/tls.html#tls_tls_createsecurecontext_options) for details on the certificate options.
