@@ -86,22 +86,39 @@ jobs:
             exit 1
           fi
           VERSION="${TAG#v}"
-          if npm view "@namecheap/easy-tunnel@$VERSION" version >/dev/null 2>&1; then
+          if out=$(npm view "@namecheap/easy-tunnel@$VERSION" version 2>&1); then
             echo "::error::version $VERSION is already on npm"
+            exit 1
+          elif ! printf '%s' "$out" | grep -q E404; then
+            echo "::error::cannot check npm for version $VERSION: $out"
             exit 1
           fi
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
-      - run: npm ci
-      - name: Set the version from the tag
-        run: npm version "$VERSION" --no-git-tag-version
-      - name: Publish to npm
-        env:
-          PRERELEASE: ${{ github.event.release.prerelease }}
-        # A pre-release goes to the npm dist-tag `next`, so that `npm install` keeps the latest stable version.
+      - name: Choose the npm dist-tag
+        # A pre-release version (with "-") goes to `next`. A stable version lower than the current
+        # `latest` goes to `previous`, so that `latest` never moves back.
         run: |
-          npm --version
-          if [ "$PRERELEASE" = "true" ]; then
-            npm publish --access public --tag next
-          else
-            npm publish --access public
+          case "$VERSION" in
+            *-*) DIST_TAG=next ;;
+            *)
+              LATEST=$(npm view @namecheap/easy-tunnel dist-tags.latest)
+              if [ "$(printf '%s\n%s\n' "$LATEST" "$VERSION" | sort -V | tail -n 1)" = "$VERSION" ]; then
+                DIST_TAG=latest
+              else
+                DIST_TAG=previous
+              fi
+              ;;
+          esac
+          echo "DIST_TAG=$DIST_TAG" >> "$GITHUB_ENV"
+          echo "publishing $VERSION with dist-tag $DIST_TAG"
+      - name: Use npm 11.5.1 or later (needed for trusted publishing)
+        run: |
+          if ! node -e 'const [a,b,c]=process.argv[1].split(".").map(Number);process.exit(a>11||(a===11&&(b>5||(b===5&&c>=1)))?0:1)' "$(npm --version)"; then
+            npm install -g npm@^11.5.1
           fi
+          npm --version
+      # No dependency is installed and no package script runs in this job, because it can get an npm token.
+      - name: Set the version from the tag
+        run: npm version "$VERSION" --no-git-tag-version --ignore-scripts
+      - name: Publish to npm
+        run: npm publish --ignore-scripts --tag "$DIST_TAG"

@@ -113,10 +113,10 @@ A merge to `master` publishes nothing. A maintainer publishes a version by publi
 3. Click **Publish release**. The workflow `easy-tunnel-ci.yaml` then runs the build and tests on the tagged commit, and the `Publish` job:
    - checks that the tag is `vX.Y.Z` or `vX.Y.Z-pre`, that its commit is on `master`, and that the version is not on npm yet;
    - sets the version in `package.json` from the tag (the file in git keeps `0.0.0`);
-   - runs `npm publish`; a pre-release goes to the npm dist-tag `next`, so `npm install` keeps the latest stable version.
+   - runs `npm publish` without installing dependencies or running package scripts. The npm dist-tag comes from the version: a pre-release (`-` in the version) goes to `next`, a stable version lower than the current `latest` goes to `previous`, any other stable version becomes `latest`.
 
 - **npm authentication:** npm trusted publishing (OIDC). The npm package trusts the workflow `easy-tunnel-ci.yaml` in the GitHub environment `npm_publish`; no npm token is stored. npm adds a signed provenance statement to each version. The environment allows deployments only for tags `v*`. If you rename the workflow file or the environment, update the trusted publisher on npmjs.com too.
 - **Changelog:** after a release, copy its notes to the top of `CHANGELOG.md` in a `docs:` pull request.
-- **Failed publish:** fix the cause, then rerun the failed `Publish` job of the release run (**Re-run failed jobs** in GitHub Actions). If the fix needs a new commit, delete the release and its tag, and publish the release again on the new commit.
+- **Failed publish:** fix the cause, then rerun the failed `Publish` job of the release run (**Re-run failed jobs** in GitHub Actions). If the fix needs a new commit, delete the release and its tag, and publish the release again on the new commit. A version number that reached npm once can never be published again, even after `npm unpublish`; use the next version.
 
 Dependabot pull requests merge automatically when CI passes; like every merge, they publish nothing.
