@@ -95,9 +95,10 @@ Debug logs of the library: `DEBUG=mytunnel:* et --port 3000`.
 2. With mytunnel-server running: `npm run coverage` passes, and coverage of the files you changed does not go down.
 3. A bug fix has a test that fails without the fix.
 4. A change to options, events or errors also updates `README.md`, `easyTunnel.d.ts`, `test/types/index.ts` and, for the CLI, `bin/et.js` and `test/cli.spec.js`.
-5. Commit messages follow Conventional Commits. The type decides the release:
-   - `fix:` → patch release, `feat:` → minor release, a `BREAKING CHANGE:` footer → major release.
-   - `chore:`, `ci:`, `docs:`, `test:`, `build:`, `refactor:`, `style:` → no release.
+5. Commit messages follow Conventional Commits. The types tell the maintainer which version to release next:
+   - `fix:` → patch, `feat:` → minor, a `BREAKING CHANGE:` footer → major.
+   - `chore:`, `ci:`, `docs:`, `test:`, `build:`, `refactor:`, `style:` → no new version needed.
+     A merge does not publish anything; see [Releases](#releases).
 6. One topic per pull request.
 7. A user-facing change is described well enough in its commit message to go into the release notes as is.
 
@@ -105,11 +106,17 @@ CI runs the same checks on the supported Node.js LTS lines: 22, 24 and 26. `buil
 
 ## Releases
 
-Merges to `master` run [semantic-release](https://github.com/semantic-release/semantic-release) in the `Publish` job. It picks the version from the commit messages since the last tag, creates the tag, publishes to npm and creates a GitHub release with generated notes. A merge with only `chore`, `ci`, `docs`, `test`, `build`, `refactor` or `style` commits publishes nothing.
+A merge to `master` publishes nothing. A maintainer publishes a version by publishing a GitHub Release; the tag decides the version.
 
-- **npm authentication:** npm trusted publishing (OIDC). The npm package trusts the workflow `easy-tunnel-ci.yaml` in the GitHub environment `npm_publish`; no npm token is stored. npm adds a signed provenance statement to each version. If you rename the workflow file or the environment, update the trusted publisher on npmjs.com too.
-- **semantic-release version:** it is not a dev dependency, because it depends on npm, which bundles packages with known vulnerabilities. The `Publish` job runs it with `npx` at pinned versions, which Dependabot does not update. Update them in `.github/workflows/easy-tunnel-ci.yaml`.
-- **Changelog:** semantic-release writes the notes to GitHub Releases only. After a release, copy its notes to the top of `CHANGELOG.md` in a `docs:` pull request.
-- **Failed publish:** fix the cause, then rerun only the failed `Publish` job of the `master` run (**Re-run failed jobs** in GitHub Actions). No new commit is needed.
+1. Choose the version from the commits since the last tag: a `BREAKING CHANGE` → major, a `feat:` → minor, otherwise a `fix:` → patch.
+2. On GitHub, open **Releases → Draft a new release**. Create a new tag `vX.Y.Z` on `master` (for a pre-release `vX.Y.Z-beta.1` and tick **Set as a pre-release**). Use **Generate release notes** and edit the text.
+3. Click **Publish release**. The workflow `easy-tunnel-ci.yaml` then runs the build and tests on the tagged commit, and the `Publish` job:
+   - checks that the tag is `vX.Y.Z` or `vX.Y.Z-pre`, that its commit is on `master`, and that the version is not on npm yet;
+   - sets the version in `package.json` from the tag (the file in git keeps `0.0.0`);
+   - runs `npm publish` without installing dependencies or running package scripts. The npm dist-tag comes from the version: a pre-release (`-` in the version) goes to `next`, a stable version lower than the current `latest` goes to `previous`, any other stable version becomes `latest`.
 
-Dependabot pull requests merge automatically when CI passes. Production dependency updates use `fix(deps)` and so cause a patch release.
+- **npm authentication:** npm trusted publishing (OIDC). The npm package trusts the workflow `easy-tunnel-ci.yaml` in the GitHub environment `npm_publish`; no npm token is stored. npm adds a signed provenance statement to each version. The environment allows deployments only for tags `v*`. If you rename the workflow file or the environment, update the trusted publisher on npmjs.com too.
+- **Changelog:** after a release, copy its notes to the top of `CHANGELOG.md` in a `docs:` pull request.
+- **Failed publish:** fix the cause, then rerun the failed `Publish` job of the release run (**Re-run failed jobs** in GitHub Actions). If the fix needs a new commit, delete the release and its tag, and publish the release again on the new commit. A version number that reached npm once can never be published again, even after `npm unpublish`; use the next version.
+
+Dependabot pull requests merge automatically when CI passes; like every merge, they publish nothing.

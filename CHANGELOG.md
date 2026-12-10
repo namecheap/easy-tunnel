@@ -2,7 +2,7 @@
 
 All notable changes to `@namecheap/easy-tunnel`. Versions follow [Semantic Versioning](https://semver.org/).
 
-Since 2.0.0, [semantic-release](https://github.com/semantic-release/semantic-release) creates each version from the commit messages and writes its notes to [GitHub Releases](https://github.com/namecheap/easy-tunnel/releases). This file collects them; add a new release here in the next pull request after it is published.
+Each version is published from a [GitHub Release](https://github.com/namecheap/easy-tunnel/releases) and its tag. From 2.0.0 to 3.0.1 semantic-release published a version on every merge with a `fix` or `feat` commit; since then a maintainer publishes a release by hand (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)). This file collects the release notes; add a new release here in the next pull request after it is published.
 
 ## [3.0.0](https://github.com/namecheap/easy-tunnel/compare/v2.0.1...v3.0.0) (2026-12-10)
 

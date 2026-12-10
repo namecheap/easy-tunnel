@@ -5,6 +5,10 @@ on:
     branches: [master]
   pull_request:
     branches: [master]
+  # Publishing a GitHub Release (tag vX.Y.Z) tests the tagged commit and publishes that version to npm.
+  # Merges to master publish nothing.
+  release:
+    types: [published]
 
 # Least privilege by default; the publish job asks for more.
 permissions:
@@ -55,25 +59,66 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     environment: npm_publish
-    if: github.ref == 'refs/heads/master'
-    # semantic-release pushes the tag and creates the GitHub release (contents),
-    # and may comment on issues and pull requests. id-token allows npm trusted publishing.
+    if: github.event_name == 'release'
+    # id-token allows npm trusted publishing (OIDC); no npm token is stored.
     permissions:
-      contents: write
-      issues: write
-      pull-requests: write
+      contents: read
       id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24.x
-          cache: 'npm'
-      - run: npm ci
-      - name: Publish new version
-        # npm authenticates with trusted publishing (OIDC, see id-token above); no npm token is stored.
+          registry-url: 'https://registry.npmjs.org'
+      - name: Check the release tag
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        # Not a dev dependency: semantic-release depends on npm, which bundles packages with
-        # known vulnerabilities (tar, glob, minimatch). Running it here keeps them out of the lockfile.
-        run: npx --yes -p semantic-release@25.0.9 -p conventional-changelog-conventionalcommits@9.0.0 semantic-release
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          if ! printf '%s' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+            echo "::error::release tag '$TAG' is not vX.Y.Z or vX.Y.Z-pre"
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/master; then
+            echo "::error::the commit of tag '$TAG' is not on master"
+            exit 1
+          fi
+          VERSION="${TAG#v}"
+          if out=$(npm view "@namecheap/easy-tunnel@$VERSION" version 2>&1); then
+            echo "::error::version $VERSION is already on npm"
+            exit 1
+          elif ! printf '%s' "$out" | grep -q E404; then
+            echo "::error::cannot check npm for version $VERSION: $out"
+            exit 1
+          fi
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+      - name: Choose the npm dist-tag
+        # A pre-release version (with "-") goes to `next`. A stable version lower than the current
+        # `latest` goes to `previous`, so that `latest` never moves back.
+        run: |
+          case "$VERSION" in
+            *-*) DIST_TAG=next ;;
+            *)
+              LATEST=$(npm view @namecheap/easy-tunnel dist-tags.latest)
+              if [ "$(printf '%s\n%s\n' "$LATEST" "$VERSION" | sort -V | tail -n 1)" = "$VERSION" ]; then
+                DIST_TAG=latest
+              else
+                DIST_TAG=previous
+              fi
+              ;;
+          esac
+          echo "DIST_TAG=$DIST_TAG" >> "$GITHUB_ENV"
+          echo "publishing $VERSION with dist-tag $DIST_TAG"
+      - name: Use npm 11.5.1 or later (needed for trusted publishing)
+        run: |
+          if ! node -e 'const [a,b,c]=process.argv[1].split(".").map(Number);process.exit(a>11||(a===11&&(b>5||(b===5&&c>=1)))?0:1)' "$(npm --version)"; then
+            npm install -g npm@^11.5.1
+          fi
+          npm --version
+      # No dependency is installed and no package script runs in this job, because it can get an npm token.
+      - name: Set the version from the tag
+        run: npm version "$VERSION" --no-git-tag-version --ignore-scripts
+      - name: Publish to npm
+        run: npm publish --ignore-scripts --tag "$DIST_TAG"
