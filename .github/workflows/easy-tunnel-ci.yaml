@@ -71,8 +71,8 @@ jobs:
           cache: 'npm'
       - run: npm ci
       - name: Publish new version
+        # npm authenticates with trusted publishing (OIDC, see id-token above); no npm token is stored.
         env:
-          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         # Not a dev dependency: semantic-release depends on npm, which bundles packages with
         # known vulnerabilities (tar, glob, minimatch). Running it here keeps them out of the lockfile.
