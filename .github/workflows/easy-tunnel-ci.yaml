@@ -5,6 +5,10 @@ on:
     branches: [master]
   pull_request:
     branches: [master]
+  # Publishing a GitHub Release (tag vX.Y.Z) tests the tagged commit and publishes that version to npm.
+  # Merges to master publish nothing.
+  release:
+    types: [published]
 
 # Least privilege by default; the publish job asks for more.
 permissions:
@@ -55,25 +59,49 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     environment: npm_publish
-    if: github.ref == 'refs/heads/master'
-    # semantic-release pushes the tag and creates the GitHub release (contents),
-    # and may comment on issues and pull requests. id-token allows npm trusted publishing.
+    if: github.event_name == 'release'
+    # id-token allows npm trusted publishing (OIDC); no npm token is stored.
     permissions:
-      contents: write
-      issues: write
-      pull-requests: write
+      contents: read
       id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24.x
-          cache: 'npm'
-      - run: npm ci
-      - name: Publish new version
-        # npm authenticates with trusted publishing (OIDC, see id-token above); no npm token is stored.
+          registry-url: 'https://registry.npmjs.org'
+      - name: Check the release tag
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        # Not a dev dependency: semantic-release depends on npm, which bundles packages with
-        # known vulnerabilities (tar, glob, minimatch). Running it here keeps them out of the lockfile.
-        run: npx --yes -p semantic-release@25.0.9 -p conventional-changelog-conventionalcommits@9.0.0 semantic-release
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          if ! printf '%s' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+            echo "::error::release tag '$TAG' is not vX.Y.Z or vX.Y.Z-pre"
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/master; then
+            echo "::error::the commit of tag '$TAG' is not on master"
+            exit 1
+          fi
+          VERSION="${TAG#v}"
+          if npm view "@namecheap/easy-tunnel@$VERSION" version >/dev/null 2>&1; then
+            echo "::error::version $VERSION is already on npm"
+            exit 1
+          fi
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+      - run: npm ci
+      - name: Set the version from the tag
+        run: npm version "$VERSION" --no-git-tag-version
+      - name: Publish to npm
+        env:
+          PRERELEASE: ${{ github.event.release.prerelease }}
+        # A pre-release goes to the npm dist-tag `next`, so that `npm install` keeps the latest stable version.
+        run: |
+          npm --version
+          if [ "$PRERELEASE" = "true" ]; then
+            npm publish --access public --tag next
+          else
+            npm publish --access public
+          fi
