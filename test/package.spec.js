@@ -31,6 +31,29 @@ describe('package entry', () => {
       expect(pkg.scripts['test:unit']).not.to.contain('--exit');
     });
 
+    it('npm run check runs the linter', () => {
+      expect(pkg.scripts.lint).to.equal('eslint .');
+      expect(pkg.scripts.check).to.contain('npm run lint');
+    });
+
+    it('the source has no eslint-disable for a whole file', () => {
+      const fs = require('fs');
+      const root = path.join(__dirname, '..');
+      const jsFiles = dir =>
+        fs.readdirSync(path.join(root, dir), { withFileTypes: true }).flatMap(entry => {
+          const rel = dir ? `${dir}/${entry.name}` : entry.name;
+          if (entry.isDirectory()) {
+            return ['lib', 'bin', 'test'].includes(rel.split('/')[0]) ? jsFiles(rel) : [];
+          }
+          return rel.endsWith('.js') ? [rel] : [];
+        });
+      // An eslint-disable block comment turns rules off from where it stands to the end of the file.
+      const disabled = jsFiles('').filter(file =>
+        /\/\*\s*eslint-disable(?![-\w])/.test(fs.readFileSync(path.join(root, file), 'utf8')),
+      );
+      expect(disabled).to.deep.equal([]);
+    });
+
     it('npm run check enforces the coverage limits', () => {
       expect(pkg.scripts.check).to.contain('npm run coverage:unit');
     });

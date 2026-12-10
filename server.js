@@ -41,7 +41,6 @@ server.on('connection', socket => {
 const debug = Debug('mytunnel:TestBackend');
 server.on('error', err => debug('server error', err));
 server.on('close', err => debug('server close', err));
-server.on('', err => debug('server close', err));
 
 // Define the port to listen on
 const port = 3001;
