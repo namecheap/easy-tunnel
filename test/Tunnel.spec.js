@@ -4,7 +4,7 @@ const { expect } = require('chai');
 const net = require('net');
 
 const Tunnel = require('../lib/Tunnel');
-const { startFakeTunnelServer, getClosedPort } = require('./helpers/fakeTunnelServer');
+const { startFakeTunnelServer, getClosedPort, countClusterOpens } = require('./helpers/fakeTunnelServer');
 
 function openTunnel(tunnel) {
   return new Promise((resolve, reject) => tunnel.open(err => (err ? reject(err) : resolve(tunnel))));
@@ -104,6 +104,90 @@ describe('Tunnel', () => {
       expect(info.max_conn).to.equal(1);
       expect(info.idle_timeout).to.equal(15000);
       expect(info.remote_host).to.equal('localhost');
+    });
+  });
+
+  describe('server answer validation', () => {
+    let server;
+
+    afterEach(async () => {
+      if (server) await server.close();
+      server = undefined;
+    });
+
+    const rejects = async (serverOptions, message) => {
+      server = await startFakeTunnelServer(serverOptions);
+      const err = await openTunnel(new Tunnel({ port: 3000, host: server.apiUrl })).catch(e => e);
+      expect(err).to.be.instanceOf(Error);
+      expect(err.message).to.equal(message);
+      expect(server.sockets).to.have.length(0);
+    };
+
+    [
+      ['missing url', { body: { url: undefined } }, 'url'],
+      ['url with a leading space', { body: { url: ' http://x.test' } }, 'url'],
+      ['url that is not a url', { body: { url: 'notaurl' } }, 'url'],
+      ['url with a control character', { body: { url: 'http://x.test/\u0001' } }, 'url'],
+      ['url file:///etc/passwd', { body: { url: 'file:///etc/passwd' } }, 'url'],
+      ['missing port', { body: { port: undefined } }, 'port'],
+      ['port 0', { body: { port: 0 } }, 'port'],
+      ['port 99999', { body: { port: 99999 } }, 'port'],
+      ["port 'abc'", { body: { port: 'abc' } }, 'port'],
+      ['missing id', { body: { id: undefined } }, 'id'],
+      ['empty ip', { body: { ip: '' } }, 'ip'],
+      ['ip 42', { body: { ip: 42 } }, 'ip'],
+      ['max_conn_count 0', { body: { max_conn_count: 0 } }, 'max_conn_count'],
+      ['max_conn_count -1', { body: { max_conn_count: -1 } }, 'max_conn_count'],
+      ["max_conn_count 'x'", { body: { max_conn_count: 'x' } }, 'max_conn_count'],
+    ].forEach(([what, serverOptions, field]) => {
+      it(`rejects ${what}`, () => rejects(serverOptions, `invalid answer from the tunnel server: ${field}`));
+    });
+
+    it('rejects a null body', () => rejects({ rawBody: 'null' }, 'invalid answer from the tunnel server'));
+
+    it('rejects an empty body', () => rejects({ rawBody: '' }, 'invalid answer from the tunnel server'));
+
+    it('rejects an array body', () => rejects({ rawBody: '[]' }, 'invalid answer from the tunnel server'));
+
+    it('rejects a body that is not JSON', () =>
+      rejects({ rawBody: '<html>proxy error</html>' }, 'invalid answer from the tunnel server'));
+
+    it('uses 1 connection when max_conn_count is missing', async () => {
+      server = await startFakeTunnelServer({ body: { max_conn_count: undefined } });
+      const opens = countClusterOpens();
+      let tunnel;
+      try {
+        tunnel = await openTunnel(new Tunnel({ port: await getClosedPort(), host: server.apiUrl }));
+        // All sockets are opened at once, before open() resolves.
+        expect(opens.count()).to.equal(1);
+      } finally {
+        opens.restore();
+      }
+      try {
+        await server.socket(0);
+      } finally {
+        tunnel.close();
+      }
+    });
+
+    it('accepts an answer with ip null and connects to the host of the server url', async () => {
+      server = await startFakeTunnelServer({ body: { ip: null } });
+      const tunnel = await openTunnel(new Tunnel({ port: await getClosedPort(), host: server.apiUrl }));
+      try {
+        await server.socket(0);
+      } finally {
+        tunnel.close();
+      }
+    });
+
+    it('ignores a cached_url that is not an http(s) url', async () => {
+      server = await startFakeTunnelServer({ body: { cached_url: 'javascript:alert(1)' } });
+      const tunnel = await openTunnel(new Tunnel({ port: await getClosedPort(), host: server.apiUrl }));
+      try {
+        expect(tunnel).not.to.have.property('cachedUrl');
+      } finally {
+        tunnel.close();
+      }
     });
   });
 

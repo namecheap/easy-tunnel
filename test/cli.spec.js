@@ -2,6 +2,8 @@
 
 const { expect } = require('chai');
 const { spawn } = require('child_process');
+const os = require('os');
+const fs = require('fs');
 const path = require('path');
 
 const { version } = require('../package.json');
@@ -103,6 +105,7 @@ describe('CLI (bin/et.js)', () => {
       '--require-secure-tunnel',
       '--tunnel-ca',
       '--local-max-retries',
+      '--max-conn',
       '--connect-timeout',
       '--idle-timeout',
     ].forEach(option => expect(stdout).to.contain(option));
@@ -207,13 +210,58 @@ describe('CLI (bin/et.js)', () => {
       await socketClosed;
     });
 
+    it('opens the tunnel url with --open', async function () {
+      // openurl runs `open` or `xdg-open` only on macOS and Linux; elsewhere the fake below would not apply.
+      if (!['darwin', 'linux'].includes(process.platform)) {
+        this.skip();
+      }
+      // A fake `open` (macOS) and `xdg-open` (Linux) on PATH record the url instead of starting a browser.
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'et-open-'));
+      const opened = path.join(dir, 'opened.txt');
+      ['open', 'xdg-open'].forEach(name => {
+        fs.writeFileSync(path.join(dir, name), `#!/bin/sh\nprintf '%s' "$1" > "${opened}"\n`, { mode: 0o755 });
+      });
+      try {
+        server = await startFakeTunnelServer();
+        cli = startCli(
+          ['--port', String(local.port), '--host', server.apiUrl, '--open'],
+          /your url is: /,
+          cleanEnv({ PATH: `${dir}${path.delimiter}${process.env.PATH}` }),
+        );
+        await cli.ready;
+        while (!fs.existsSync(opened) || fs.readFileSync(opened, 'utf8') === '') {
+          await new Promise(resolve => setTimeout(resolve, 20));
+        }
+        expect(fs.readFileSync(opened, 'utf8')).to.equal('http://fake.tunnel.test');
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    });
+
     ['file:///etc/passwd', '-a Calculator', 'javascript:alert(1)', 'not a url'].forEach(url => {
       it(`does not open the non-web url ${JSON.stringify(url)} with --open`, async () => {
         server = await startFakeTunnelServer({ body: { url } });
-        cli = startCli(['--port', String(local.port), '--host', server.apiUrl, '--open'], /your url is: /);
-        await cli.ready;
-        await cli.waitForStderr(/not opening the tunnel url: it is not an http or https url/);
+        const { code, stdout, stderr } = await runCli([
+          '--port',
+          String(local.port),
+          '--host',
+          server.apiUrl,
+          '--open',
+        ]);
+        expect(code).to.equal(1);
+        expect(stderr.trim()).to.equal('error: invalid answer from the tunnel server: url');
+        expect(stdout).not.to.contain('your url is');
       });
+    });
+
+    it('passes --max-conn to the tunnel', async () => {
+      server = await startFakeTunnelServer({ maxConn: 50 });
+      cli = startCli(['--port', String(local.port), '--host', server.apiUrl, '--max-conn', '2'], /your url is: /);
+      await cli.ready;
+      await server.socket(1);
+      // A negative check across processes: give a third socket time to arrive, then expect none.
+      await new Promise(resolve => setTimeout(resolve, 200));
+      expect(server.sockets).to.have.length(2);
     });
 
     it('warns when --secure is not granted', async () => {

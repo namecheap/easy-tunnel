@@ -35,6 +35,7 @@ function callbackForms(): void {
     require_secure_tunnel: true,
     tunnel_ca: 'tunnel-ca.pem',
     local_max_retries: 5,
+    max_conn: 3,
     local_reconnect_delay: 500,
     connect_timeout: 5000,
     idle_timeout: 20000,

@@ -52,6 +52,8 @@ export declare interface BootstrapOpts {
   tunnel_ca?: string;
   /** Default: `Infinity`. */
   local_max_retries?: number;
+  /** Most sockets to open to the tunnel server, whatever the server asks for. Default: `10`. */
+  max_conn?: number;
   /** Milliseconds. Default: `1000`. */
   local_reconnect_delay?: number;
   /** Milliseconds. Default: `10000`. */

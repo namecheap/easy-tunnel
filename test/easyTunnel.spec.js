@@ -7,6 +7,7 @@ const net = require('net');
 
 const easyTunnel = require('../easyTunnel');
 const {
+  countClusterOpens,
   startFakeTunnelServer,
   sendThroughTunnel,
   startEchoServer,
@@ -161,6 +162,34 @@ describe('easyTunnel (no external server)', () => {
       tunnel = await easyTunnel({ port: local.port, host: server.apiUrl });
       await new Promise(resolve => setTimeout(resolve, 200));
       expect(server.sockets).to.have.length(4);
+    });
+
+    it('opens at most max_conn sockets', async () => {
+      await server.close();
+      server = await startFakeTunnelServer({ maxConn: 50 });
+      const opens = countClusterOpens();
+      try {
+        tunnel = await easyTunnel({ port: local.port, host: server.apiUrl });
+        // All sockets are opened at once, before easyTunnel() resolves.
+        expect(opens.count()).to.equal(10);
+      } finally {
+        opens.restore();
+      }
+      await server.socket(9);
+    });
+
+    it('opens at most the max_conn that is passed', async () => {
+      await server.close();
+      server = await startFakeTunnelServer({ maxConn: 50 });
+      const opens = countClusterOpens();
+      try {
+        tunnel = await easyTunnel({ port: local.port, host: server.apiUrl, max_conn: 3 });
+        // All sockets are opened at once, before easyTunnel() resolves.
+        expect(opens.count()).to.equal(3);
+      } finally {
+        opens.restore();
+      }
+      await server.socket(2);
     });
 
     it('raises the max listener count to fit all sockets', async () => {

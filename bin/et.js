@@ -7,15 +7,6 @@ const yargs = require('yargs');
 const localtunnel = require('../easyTunnel');
 const { version } = require('../package');
 
-const isWebUrl = value => {
-  try {
-    const { protocol } = new URL(value);
-    return protocol === 'http:' || protocol === 'https:';
-  } catch {
-    return false;
-  }
-};
-
 const { argv } = yargs
   .usage('Usage: et --port [num] <options>')
   .env(true)
@@ -68,6 +59,10 @@ const { argv } = yargs
   .option('tunnel-ca', {
     describe: 'Path to a CA file for the certificate of the tunnel server, for a private CA',
   })
+  .option('max-conn', {
+    describe: 'Most sockets to open to the tunnel server, whatever the server asks for',
+    default: 10,
+  })
   .option('local-max-retries', {
     describe: 'Max number of reconnection retries to local server if it goes offline.',
     default: Infinity,
@@ -83,6 +78,7 @@ const { argv } = yargs
   .require('port')
   // Number() turns 'Infinity' into Infinity, the default of --local-max-retries.
   .number('local-max-retries')
+  .number('max-conn')
   .boolean('local-https')
   .boolean('allow-invalid-cert')
   .boolean('print-requests')
@@ -112,6 +108,7 @@ if (typeof argv.port !== 'number') {
     require_secure_tunnel: argv.requireSecureTunnel,
     tunnel_ca: argv.tunnelCa,
     local_max_retries: argv.localMaxRetries,
+    max_conn: argv.maxConn,
     connect_timeout: argv.connectTimeout,
     idle_timeout: argv.idleTimeout,
   }).catch(err => {
@@ -152,13 +149,9 @@ if (typeof argv.port !== 'number') {
   }
 
   if (argv.open) {
-    // The URL comes from the tunnel server. Pass only http(s) URLs to the system opener, so that a
-    // server cannot make it open a local file, start an app, or inject an option such as `-a`.
-    if (isWebUrl(tunnel.url)) {
-      openurl.open(tunnel.url);
-    } else {
-      console.error('not opening the tunnel url: it is not an http or https url');
-    }
+    // easyTunnel() accepts only an http or https url from the tunnel server, so the url cannot make the
+    // system opener open a local file, start an app, or pass an option such as -a.
+    openurl.open(tunnel.url);
   }
 
   if (argv['print-requests']) {
