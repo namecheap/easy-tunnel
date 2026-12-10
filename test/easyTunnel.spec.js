@@ -168,6 +168,15 @@ describe('easyTunnel (no external server)', () => {
   });
 
   describe('tunnel server failures', () => {
+    it('opens a new tunnel socket when the server closes one while the local server is down', async () => {
+      tunnel = await easyTunnel({ port: await getClosedPort(), host: server.apiUrl, local_reconnect_delay: 100 });
+      const first = await server.socket(0);
+      // Let the client fail to reach the local server at least once.
+      await new Promise(resolve => setTimeout(resolve, 250));
+      first.destroy();
+      await server.socket(1);
+    });
+
     it('emits a connection refused error when the tunnel port closes', async () => {
       tunnel = await easyTunnel({ port: local.port, host: server.apiUrl });
       const socket = await server.socket();
