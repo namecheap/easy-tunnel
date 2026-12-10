@@ -74,7 +74,7 @@ describe('package entry', () => {
       expect(Object.keys(pkg.dependencies).sort()).to.deep.equal(['axios', 'debug', 'yargs']);
     });
 
-    it('repository.url uses git+https', () => {
+    it('has a git+https repository url, bugs, homepage and keywords, and no empty contributors', () => {
       expect(pkg.repository.url).to.equal('git+https://github.com/namecheap/easy-tunnel.git');
       expect(pkg.bugs.url).to.equal('https://github.com/namecheap/easy-tunnel/issues');
       expect(pkg.homepage).to.match(/^https:\/\/github\.com\/namecheap\/easy-tunnel/);
