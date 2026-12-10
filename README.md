@@ -96,7 +96,9 @@ The easy-tunnel client is also usable through an API (for test integration, auto
 
 ### easyTunnel(options [,callback])
 
-Creates a new tunnel to the local `port`. Without a callback it returns a Promise that resolves with the tunnel once the first tunnel socket is open. With a Node-style callback it returns the tunnel object at once and calls `callback(err, tunnel)` later.
+Creates a new tunnel to the local `port`. Without a callback it returns a Promise that resolves with the tunnel once the first tunnel socket is open. With a Node-style callback it returns the tunnel object at once and calls `callback(err, tunnel)` later, exactly once.
+
+If opening fails, the promise rejects (or the callback gets the error) with the first error, and the tunnel is already closed: it has emitted `close`, holds no socket or timer, and emits no further event. Until the tunnel is open, errors go only to the promise or callback, not to the `error` event.
 
 ```js
 const easyTunnel = require('@namecheap/easy-tunnel');
@@ -152,7 +154,7 @@ The `tunnel` instance emits the following events
 | url     | url  | fires once, when the first tunnel socket is open                                     |
 | request | info | fires when a request is processed by the tunnel, contains _method_ and _path_ fields |
 | error   | err  | fires when an error happens on the tunnel                                            |
-| close   |      | fires when the tunnel has closed                                                     |
+| close   |      | fires once, when the tunnel has closed                                               |
 
 Errors you can get:
 
@@ -162,6 +164,7 @@ Errors you can get:
 | `Local server unreachable`                                                                 | the local server stayed down for `local_max_retries` attempts               |
 | `Tunnel timed out`                                                                         | no tunnel socket was open for `connect_timeout` milliseconds                |
 | `timeout of <n>ms exceeded`                                                                | the tunnel server did not answer the first request within `connect_timeout` |
+| `Tunnel closed before it was opened`                                                       | `close()` was called before the first tunnel socket was open                |
 | the `message` from the server, or `localtunnel server returned an error, please try again` | the tunnel server refused the request                                       |
 
 The `tunnel` instance has the following properties and methods
@@ -172,7 +175,9 @@ The `tunnel` instance has the following properties and methods
 | clientId  | string   | tunnel id assigned by the server                  |
 | cachedUrl | string   | set only by servers that support resource caching |
 | closed    | boolean  | `true` after `close()`                            |
-| close()   | function | close the tunnel                                  |
+| close()   | function | close the tunnel; calling it again does nothing   |
+
+After `close()` the tunnel emits no event, opens no socket and keeps no timer, so the process can exit.
 
 ## other clients
 
