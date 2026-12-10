@@ -27,11 +27,13 @@ jobs:
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
       # Only patch and minor updates merge by themselves. A major update can pass the tests and still
-      # break users, so a person reviews it.
+      # break users, so a person reviews it. A lockfile-only update of an indirect dependency (for example
+      # a security fix) has no update type; it stays within the ranges its parents allow, so it merges too.
       - name: Approve a patch or minor update
         if: >-
           steps.metadata.outputs.update-type == 'version-update:semver-patch' ||
-          steps.metadata.outputs.update-type == 'version-update:semver-minor'
+          steps.metadata.outputs.update-type == 'version-update:semver-minor' ||
+          (steps.metadata.outputs.update-type == '' && steps.metadata.outputs.dependency-type == 'indirect')
         run: |
           if [ "$(gh pr view "$PR_URL" --json reviewDecision --jq .reviewDecision)" != "APPROVED" ]; then
             gh pr review --approve "$PR_URL"
@@ -40,7 +42,8 @@ jobs:
       - name: Enable auto-merge for a patch or minor update
         if: >-
           steps.metadata.outputs.update-type == 'version-update:semver-patch' ||
-          steps.metadata.outputs.update-type == 'version-update:semver-minor'
+          steps.metadata.outputs.update-type == 'version-update:semver-minor' ||
+          (steps.metadata.outputs.update-type == '' && steps.metadata.outputs.dependency-type == 'indirect')
         run: gh pr merge --auto --squash "$PR_URL"
       - name: Ask for a review of a major update
         if: steps.metadata.outputs.update-type == 'version-update:semver-major'

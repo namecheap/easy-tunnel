@@ -34,6 +34,10 @@ describe('workflows', () => {
         const step = stepNamed(autoMerge, 'auto-merge', name);
         expect(step, name).to.exist;
         expect(step.if).to.contain(PATCH).and.to.contain(MINOR).and.not.to.contain(MAJOR);
+        // A lockfile-only update of an indirect dependency has no update type and also merges.
+        expect(step.if).to.contain(
+          "(steps.metadata.outputs.update-type == '' && steps.metadata.outputs.dependency-type == 'indirect')",
+        );
       });
     });
 
@@ -84,7 +88,7 @@ describe('workflows', () => {
       const run = steps(ci, 'actionlint')
         .map(step => step.run || '')
         .join('\n');
-      expect(run).to.match(/rhysd\/actionlint:\d+\.\d+\.\d+ /);
+      expect(run).to.match(/rhysd\/actionlint:\d+\.\d+\.\d+@sha256:[0-9a-f]{64} /);
     });
   });
 
@@ -108,11 +112,38 @@ describe('workflows', () => {
     });
   });
 
-  describe('build job', () => {
+  describe('concurrency', () => {
+    it('is set for the whole run, not per job, so the matrix legs cannot cancel each other', () => {
+      expect(ci.jobs.build.concurrency).to.equal(undefined);
+      expect(ci.jobs.build.strategy.matrix['node-version'].length).to.be.above(1);
+    });
+
     it('cancels older runs of a pull request, but never a run for master or a release', () => {
-      const { concurrency } = ci.jobs.build;
-      expect(concurrency['cancel-in-progress']).to.equal("${{ github.event_name == 'pull_request' }}");
-      expect(concurrency.group).to.contain("format('ci-{0}', github.ref)").and.to.contain('github.run_id');
+      expect(ci.concurrency['cancel-in-progress']).to.equal("${{ github.event_name == 'pull_request' }}");
+      expect(ci.concurrency.group).to.contain("format('{0}-pr-{1}', github.workflow, github.ref)");
+      expect(ci.concurrency.group).to.contain('github.run_id');
+    });
+  });
+
+  describe('permissions', () => {
+    it('are read-only or empty at the top of each workflow', () => {
+      expect(ci.permissions).to.deep.equal({ contents: 'read' });
+      expect(autoMerge.permissions).to.deep.equal({});
+    });
+
+    it('only the publish and auto-merge jobs ask for write access', () => {
+      const writers = [];
+      [
+        ['ci', ci],
+        ['auto-merge', autoMerge],
+      ].forEach(([file, workflow]) => {
+        Object.entries(workflow.jobs).forEach(([name, job]) => {
+          if (Object.values(job.permissions || {}).includes('write')) {
+            writers.push(`${file}:${name}`);
+          }
+        });
+      });
+      expect(writers).to.deep.equal(['ci:publish', 'auto-merge:auto-merge']);
     });
   });
 });

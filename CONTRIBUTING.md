@@ -102,7 +102,7 @@ Debug logs of the library: `DEBUG=mytunnel:* et --port 3000`.
 6. One topic per pull request.
 7. A user-facing change is described well enough in its commit message to go into the release notes as is.
 
-CI also checks the workflow files with [actionlint](https://github.com/rhysd/actionlint) (job `actionlint`); `test/workflows.spec.js` checks the rules they must keep, such as pinned actions and no auto-merge for major updates. CI runs the same checks on the supported Node.js LTS lines: 22, 24 and 26. `build (22.x)`, `build (24.x)` and `build (26.x)` must pass before a merge. The package still allows Node 20.19.0 or later (`engines`), but Node 20 is end-of-life and no longer tested.
+CI also checks the workflow files with [actionlint](https://github.com/rhysd/actionlint) (job `actionlint`; not a required check, so look at it before you merge); `test/workflows.spec.js` checks the rules they must keep, such as pinned actions and no auto-merge for major updates. CI runs the same checks on the supported Node.js LTS lines: 22, 24 and 26. `build (22.x)`, `build (24.x)` and `build (26.x)` must pass before a merge. The package still allows Node 20.19.0 or later (`engines`), but Node 20 is end-of-life and no longer tested.
 
 ## Releases
 
@@ -119,4 +119,4 @@ A merge to `master` publishes nothing. A maintainer publishes a version by publi
 - **Changelog:** after a release, copy its notes to the top of `CHANGELOG.md` in a `docs:` pull request.
 - **Failed publish:** fix the cause, then rerun the failed `Publish` job of the release run (**Re-run failed jobs** in GitHub Actions). If the fix needs a new commit, delete the release and its tag, and publish the release again on the new commit. A version number that reached npm once can never be published again, even after `npm unpublish`; use the next version.
 
-Dependabot pull requests for patch and minor updates merge automatically when CI passes; like every merge, they publish nothing. A major update gets its own pull request and the comment `Major update: needs a review by a person.`: review its changelog, then approve and merge it by hand.
+Dependabot pull requests for patch and minor updates, and lockfile-only updates of indirect dependencies (which stay within the ranges their parents allow), merge automatically when CI passes; like every merge, they publish nothing. A major update gets its own pull request and the comment `Major update: needs a review by a person.`: review its changelog, then approve and merge it by hand.
