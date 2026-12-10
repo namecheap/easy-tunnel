@@ -74,11 +74,14 @@ Press Ctrl+C to close the tunnel.
 | `--require-secure-tunnel`             | `false`                 | Like `--secure`, but exit with an error when the server does not provide TLS.                                                                       |
 | `--tunnel-ca`                         |                         | Path to a CA file for the tunnel server certificate, for a private CA.                                                                              |
 | `--local-max-retries`                 | `Infinity`              | Number of reconnect attempts when the local server is down.                                                                                         |
+| `--local-reconnect-delay`             | `1000`                  | Milliseconds between reconnect attempts to the local server.                                                                                        |
 | `--max-conn`                          | `10`                    | Most sockets to open to the tunnel server, whatever the server asks for.                                                                            |
 | `--connect-timeout`                   | `10000`                 | Timeout in milliseconds for the server request and for the first tunnel socket.                                                                     |
 | `--idle-timeout`                      | `15000`                 | Close an idle tunnel socket after this many milliseconds.                                                                                           |
 | `--help`                              |                         | Show help.                                                                                                                                          |
 | `--version`                           |                         | Show the version.                                                                                                                                   |
+
+A wrong value of a numeric option prints the help and `Invalid argument: <option> …`, and exits with code 1. When the tunnel cannot start or fails later (for example `cannot reach the tunnel server at <host>: <reason>` or `Local server unreachable`), `et` prints one line `error: <message>`, closes the tunnel and exits with code 1. Set `DEBUG` (for example `DEBUG=mytunnel:*`) to also print the stack trace. Ctrl+C exits with code 0.
 
 ### Environment variables
 

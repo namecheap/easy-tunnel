@@ -7,7 +7,12 @@ const fs = require('fs');
 const path = require('path');
 
 const { version } = require('../package.json');
-const { startFakeTunnelServer, sendThroughTunnel, startEchoServer } = require('./helpers/fakeTunnelServer');
+const {
+  getClosedPort,
+  startFakeTunnelServer,
+  sendThroughTunnel,
+  startEchoServer,
+} = require('./helpers/fakeTunnelServer');
 
 const CLI = path.join(__dirname, '..', 'bin', 'et.js');
 
@@ -42,6 +47,7 @@ function startCli(args, pattern, env = cleanEnv()) {
   const child = spawn(process.execPath, [CLI, ...args], { env });
   let stdout = '';
   let stderr = '';
+  const exit = new Promise(resolve => child.once('exit', code => resolve(code)));
   child.stderr.on('data', d => {
     stderr += d;
   });
@@ -55,6 +61,9 @@ function startCli(args, pattern, env = cleanEnv()) {
   return {
     ready,
     output: () => stdout,
+    errors: () => stderr,
+    /** Resolves with the exit code when the CLI exits by itself. */
+    exited: () => exit,
     waitForStderr(re) {
       return new Promise(resolve => {
         const check = () => (re.test(stderr) ? resolve() : setTimeout(check, 10));
@@ -105,6 +114,7 @@ describe('CLI (bin/et.js)', () => {
       '--require-secure-tunnel',
       '--tunnel-ca',
       '--local-max-retries',
+      '--local-reconnect-delay',
       '--max-conn',
       '--connect-timeout',
       '--idle-timeout',
@@ -120,7 +130,92 @@ describe('CLI (bin/et.js)', () => {
   it('fails when --port is not a number', async () => {
     const { code, stderr } = await runCli(['--port', 'abc']);
     expect(code).to.equal(1);
-    expect(stderr).to.contain('Invalid argument: `port` must be a number');
+    expect(stderr).to.contain('Invalid argument: port must be an integer from 1 to 65535');
+  });
+
+  describe('wrong numeric values', () => {
+    let server;
+
+    afterEach(async () => {
+      if (server) await server.close();
+      server = undefined;
+    });
+
+    [
+      [['--port', '0'], 'port must be an integer from 1 to 65535'],
+      [['--port', '70000'], 'port must be an integer from 1 to 65535'],
+      [['--port', '3.5'], 'port must be an integer from 1 to 65535'],
+      [
+        ['--port', '3000', '--connect-timeout', 'abc'],
+        'connect-timeout must be a number of milliseconds from 0 to 2147483647',
+      ],
+      [
+        ['--port', '3000', '--idle-timeout', '-1'],
+        'idle-timeout must be a number of milliseconds from 0 to 2147483647',
+      ],
+      [
+        ['--port', '3000', '--local-max-retries', '1.5'],
+        'local-max-retries must be an integer of 0 or more, or Infinity',
+      ],
+      [
+        ['--port', '3000', '--local-reconnect-delay', 'abc'],
+        'local-reconnect-delay must be a number of milliseconds from 0 to 2147483647',
+      ],
+      [['--port', '3000', '--max-conn', '0'], 'max-conn must be an integer of 1 or more'],
+      [
+        ['--port', '3000', '--connect-timeout', '1e10'],
+        'connect-timeout must be a number of milliseconds from 0 to 2147483647',
+      ],
+    ].forEach(([args, message]) => {
+      it(`rejects ${args.slice(-2).join(' ')}`, async () => {
+        server = await startFakeTunnelServer();
+        const { code, stderr } = await runCli([...args, '--host', server.apiUrl]);
+        expect(code).to.equal(1);
+        expect(stderr).to.contain(`Invalid argument: ${message}`);
+        expect(server.apiRequests).to.deep.equal([]);
+      });
+    });
+  });
+
+  describe('errors', () => {
+    it('fails with a one-line error when the tunnel server is not reachable', async () => {
+      const port = await getClosedPort();
+      const { code, stderr } = await runCli(['--port', '3000', '--host', `http://127.0.0.1:${port}`]);
+      expect(code).to.equal(1);
+      expect(stderr).to.match(/^error: cannot reach the tunnel server at http:\/\/127\.0\.0\.1:\d+: /m);
+      expect(stderr).not.to.contain('    at ');
+      expect(stderr).not.to.contain('AxiosError');
+      expect(stderr.trim().split('\n')).to.have.length(1);
+    });
+
+    it('prints the stack when DEBUG is set', async () => {
+      const port = await getClosedPort();
+      const { code, stderr } = await runCli(
+        ['--port', '3000', '--host', `http://127.0.0.1:${port}`],
+        cleanEnv({ DEBUG: 'mytunnel:*' }),
+      );
+      expect(code).to.equal(1);
+      expect(stderr).to.contain('    at ');
+    });
+
+    it('prints a server message as one plain line without control characters', async () => {
+      const server = await startFakeTunnelServer({
+        status: 403,
+        body: { message: `\u001b]0;pwned\u0007bad\nsecond line ${'x'.repeat(600)}` },
+      });
+      try {
+        const { code, stderr } = await runCli(['--port', '3000', '--host', server.apiUrl]);
+        expect(code).to.equal(1);
+        const lines = stderr.trim().split('\n');
+        expect(lines).to.have.length(1);
+        // eslint-disable-next-line no-control-regex
+        expect(lines[0]).not.to.match(/[\u0000-\u001f]/);
+        expect(lines[0]).to.match(/^error: +\]0;pwned bad second line x+…$/);
+        expect(lines[0].length).to.be.below(520);
+      } finally {
+        await server.close();
+      }
+    });
   });
 
   it('fails with a clear message for --host without a scheme', async () => {
@@ -308,6 +403,66 @@ describe('CLI (bin/et.js)', () => {
       ]);
       expect(code).to.equal(1);
       expect(stderr.trim()).to.equal(`error: cannot read tunnel_ca: ${missing}`);
+    });
+
+    it('exits with 1 and one line when the tunnel fails later', async () => {
+      server = await startFakeTunnelServer();
+      cli = startCli(['--port', String(local.port), '--host', server.apiUrl], /your url is: /);
+      const child = cli;
+      await child.ready;
+      const socket = await server.socket();
+      server.stopTunnelPort();
+      socket.destroy();
+      const code = await child.exited();
+      expect(code).to.equal(1);
+      const stderr = child.errors();
+      expect(stderr).to.match(/^error: connection refused/m);
+      expect(stderr).not.to.contain('    at ');
+    });
+
+    it('passes --local-reconnect-delay to the tunnel', async () => {
+      server = await startFakeTunnelServer();
+      cli = startCli(
+        [
+          '--port',
+          String(await getClosedPort()),
+          '--host',
+          server.apiUrl,
+          '--local-max-retries',
+          '1',
+          '--local-reconnect-delay',
+          '10',
+        ],
+        /your url is: /,
+      );
+      const child = cli;
+      await child.ready;
+      // Measured from the open tunnel, not from process start: with the default delay this takes 1 s.
+      const started = Date.now();
+      expect(await child.exited()).to.equal(1);
+      expect(child.errors()).to.contain('error: Local server unreachable');
+      expect(Date.now() - started).to.be.below(800);
+    });
+
+    it('reads LOCAL_RECONNECT_DELAY from the environment', async () => {
+      server = await startFakeTunnelServer();
+      cli = startCli(
+        [],
+        /your url is: /,
+        cleanEnv({
+          PORT: String(await getClosedPort()),
+          HOST: server.apiUrl,
+          LOCAL_MAX_RETRIES: '1',
+          LOCAL_RECONNECT_DELAY: '10',
+        }),
+      );
+      const child = cli;
+      await child.ready;
+      // Measured from the open tunnel, not from process start: with the default delay this takes 1 s.
+      const started = Date.now();
+      expect(await child.exited()).to.equal(1);
+      expect(child.errors()).to.contain('error: Local server unreachable');
+      expect(Date.now() - started).to.be.below(800);
     });
 
     it('prints requests with --print-requests', async () => {
