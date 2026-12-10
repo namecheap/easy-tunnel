@@ -53,7 +53,11 @@ jobs:
       - run: npm ci
       - if: github.event_name == 'pull_request'
         name: Lint commit messages
-        run: npx commitlint --from ${{ github.event.pull_request.head.sha }}~${{ github.event.pull_request.commits }} --to ${{ github.event.pull_request.head.sha }} --verbose
+        # Event values go through env, never straight into the script.
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          COMMITS: ${{ github.event.pull_request.commits }}
+        run: npx commitlint --from "$HEAD_SHA~$COMMITS" --to "$HEAD_SHA" --verbose
       - name: Check formatting
         run: npm run format:check
       - name: Lint
@@ -75,7 +79,15 @@ jobs:
         run: |
           npm ci
           npm run dev &
-          npx -y wait-on@9.5.1 tcp:127.0.0.1:8087 --log
+          SERVER_PID=$!
+          # Wait for the port with bash alone: nothing is downloaded outside a lockfile.
+          for _ in $(seq 1 120); do
+            if (: > /dev/tcp/127.0.0.1/8087) 2>/dev/null; then echo "server is up"; exit 0; fi
+            if ! kill -0 "$SERVER_PID" 2>/dev/null; then echo "::error::the tunnel server stopped"; exit 1; fi
+            sleep 1
+          done
+          echo "::error::the tunnel server did not open port 8087 in 120 seconds"
+          exit 1
         working-directory: server
       - name: Run all tests with coverage
         run: npm run coverage
@@ -142,9 +154,11 @@ jobs:
           echo "DIST_TAG=$DIST_TAG" >> "$GITHUB_ENV"
           echo "publishing $VERSION with dist-tag $DIST_TAG"
       - name: Use npm 11.5.1 or later (needed for trusted publishing)
+        # Node 24 already ships a new enough npm. If not, install one exact version, never a range,
+        # because this job can get an npm token.
         run: |
           if ! node -e 'const [a,b,c]=process.argv[1].split(".").map(Number);process.exit(a>11||(a===11&&(b>5||(b===5&&c>=1)))?0:1)' "$(npm --version)"; then
-            npm install -g npm@^11.5.1
+            npm install -g --ignore-scripts npm@11.21.3
           fi
           npm --version
       # No dependency is installed and no package script runs in this job, because it can get an npm token.
