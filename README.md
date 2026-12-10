@@ -42,6 +42,8 @@ Thats it! It will connect to the tunnel server, setup the tunnel, and tell you w
 
 You can restart your local server all you want, `et` is smart enough to detect this and reconnect once it is back.
 
+Press Ctrl+C to close the tunnel.
+
 ### Options
 
 | Option                                | Default                 | Description                                                                        |

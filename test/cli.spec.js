@@ -59,9 +59,14 @@ function startCli(args, pattern, env = cleanEnv()) {
         check();
       });
     },
+    /** Sends SIGTERM and resolves with the exit code. */
     stop() {
       child.removeAllListeners('close');
-      child.kill();
+      if (child.exitCode !== null) return Promise.resolve(child.exitCode);
+      return new Promise(resolve => {
+        child.once('exit', code => resolve(code));
+        child.kill('SIGTERM');
+      });
     },
   };
 }
@@ -117,7 +122,7 @@ describe('CLI (bin/et.js)', () => {
     });
 
     afterEach(async () => {
-      if (cli) cli.stop();
+      if (cli) await cli.stop();
       cli = undefined;
       await server.close();
       await local.close();
@@ -165,6 +170,18 @@ describe('CLI (bin/et.js)', () => {
       await cli.ready;
       const response = await sendThroughTunnel(await server.socket());
       expect(response).to.contain('host=127.0.0.1');
+    });
+
+    it('closes the tunnel and exits with 0 on SIGTERM', async () => {
+      server = await startFakeTunnelServer();
+      cli = startCli(['--port', String(local.port), '--host', server.apiUrl], /your url is: /);
+      await cli.ready;
+      const socket = await server.socket();
+      const socketClosed = new Promise(resolve => socket.once('close', resolve));
+      const code = await cli.stop();
+      cli = undefined;
+      expect(code).to.equal(0);
+      await socketClosed;
     });
 
     it('prints requests with --print-requests', async () => {
