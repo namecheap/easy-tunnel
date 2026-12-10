@@ -132,6 +132,61 @@ describe('easyTunnel (no external server)', () => {
       expect(info).to.deep.equal({ method: 'DELETE', path: '/items/7' });
     });
 
+    it('emits one request event when the body starts with text like a request line', async () => {
+      tunnel = await easyTunnel({ port: local.port, host: server.apiUrl });
+      const events = [];
+      tunnel.on('request', info => events.push(info));
+      const socket = await server.socket();
+      const response = new Promise(resolve => {
+        let text = '';
+        socket.on('data', d => {
+          text += d;
+        });
+        socket.once('end', () => resolve(text));
+      });
+      socket.write('POST /real HTTP/1.1\r\nHost: fake.tunnel.test\r\nContent-Length: 22\r\nConnection: close\r\n\r\n');
+      await new Promise(resolve => setTimeout(resolve, 50));
+      socket.write('DELETE /fake-in-body\r\n');
+      expect(await response).to.contain('POST /real');
+      expect(events).to.deep.equal([{ method: 'POST', path: '/real' }]);
+    });
+
+    it('emits no request event for data that is not an HTTP request line', async () => {
+      tunnel = await easyTunnel({ port: local.port, host: server.apiUrl });
+      const events = [];
+      tunnel.on('request', info => events.push(info));
+      const socket = await server.socket();
+      const closed = waitFor(socket, 'close');
+      // Read the answer (400 Bad Request), or the socket never ends.
+      socket.resume();
+      socket.write('hello world\r\n\r\n');
+      await closed;
+      expect(events).to.deep.equal([]);
+    });
+
+    it('emits a request event for a request line split over two chunks', async () => {
+      tunnel = await easyTunnel({ port: local.port, host: server.apiUrl });
+      const requestEvent = waitFor(tunnel, 'request');
+      const socket = await server.socket();
+      socket.write('GET /spl');
+      await new Promise(resolve => setTimeout(resolve, 20));
+      socket.write('it HTTP/1.1\r\nHost: fake.tunnel.test\r\nConnection: close\r\n\r\n');
+      const [info] = await requestEvent;
+      expect(info).to.deep.equal({ method: 'GET', path: '/split' });
+    });
+
+    it('emits no request event when the first line is longer than 8 KiB', async () => {
+      tunnel = await easyTunnel({ port: local.port, host: server.apiUrl });
+      const events = [];
+      tunnel.on('request', info => events.push(info));
+      const socket = await server.socket();
+      const closed = waitFor(socket, 'close');
+      socket.resume();
+      socket.write(`GET /${'a'.repeat(9 * 1024)} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n`);
+      await closed;
+      expect(events).to.deep.equal([]);
+    });
+
     it('opens a new tunnel socket after a request finishes', async () => {
       tunnel = await easyTunnel({ port: local.port, host: server.apiUrl });
       const first = await server.socket(0);
