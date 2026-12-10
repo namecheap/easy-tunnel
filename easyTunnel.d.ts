@@ -1,26 +1,63 @@
-import {EventEmitter} from 'events';
+import { EventEmitter } from 'events';
+
+export declare interface RequestInfo {
+  method: string;
+  path: string;
+}
 
 export declare interface Tunnel extends EventEmitter {
-    url: string;
-    clientId: string;
-    close(): void;
+  /** Public URL assigned by the tunnel server. */
+  url: string;
+  /** Tunnel id assigned by the tunnel server. */
+  clientId: string;
+  /** Set only by tunnel servers that support resource caching. */
+  cachedUrl?: string;
+  /** `true` after `close()` was called. */
+  closed: boolean;
+  close(): void;
+
+  on(event: 'url', listener: (url: string) => void): this;
+  on(event: 'request', listener: (info: RequestInfo) => void): this;
+  on(event: 'error', listener: (err: Error) => void): this;
+  on(event: 'close', listener: () => void): this;
+  once(event: 'url', listener: (url: string) => void): this;
+  once(event: 'request', listener: (info: RequestInfo) => void): this;
+  once(event: 'error', listener: (err: Error) => void): this;
+  once(event: 'close', listener: () => void): this;
 }
 
-declare interface BootstrapOpts {
-    port: number;
-    host: string;
-    subdomain?: string;
-    local_host?: string;
-    local_https?: boolean;
-    local_cert?: string;
-    local_key?: string;
-    local_ca?: string;
-    allow_invalid_cert?: boolean;
-    request_secure_tunnel?: boolean;
-    local_max_retries?: number;
-    local_reconnect_delay?: number;
+export declare interface BootstrapOpts {
+  /** Local port to expose. */
+  port: number;
+  /** Tunnel server URL. Default: `http://localhost:8087`. */
+  host?: string;
+  subdomain?: string;
+  local_host?: string;
+  local_https?: boolean;
+  local_cert?: string;
+  local_key?: string;
+  local_ca?: string;
+  allow_invalid_cert?: boolean;
+  request_secure_tunnel?: boolean;
+  /** Default: `Infinity`. */
+  local_max_retries?: number;
+  /** Milliseconds. Default: `1000`. */
+  local_reconnect_delay?: number;
+  /** Milliseconds. Default: `10000`. */
+  connect_timeout?: number;
+  /** Milliseconds. Default: `15000`. */
+  idle_timeout?: number;
 }
 
-declare const localtunnel: (opts: BootstrapOpts) => Promise<Tunnel>;
+export declare type TunnelCallback = (err: Error | null, tunnel?: Tunnel) => void;
 
-export default localtunnel;
+declare function easyTunnel(opts: BootstrapOpts): Promise<Tunnel>;
+declare function easyTunnel(opts: BootstrapOpts, callback: TunnelCallback): Tunnel;
+declare function easyTunnel(port: number, opts?: Omit<BootstrapOpts, 'port'>): Promise<Tunnel>;
+declare function easyTunnel(
+  port: number,
+  opts: Omit<BootstrapOpts, 'port'> | undefined,
+  callback: TunnelCallback,
+): Tunnel;
+
+export default easyTunnel;
