@@ -1,10 +1,9 @@
 #!/usr/bin/env node
-/* eslint-disable no-console */
 
 const openurl = require('openurl');
 const yargs = require('yargs');
 
-const localtunnel = require('../easyTunnel');
+const easyTunnel = require('../easyTunnel');
 const { version } = require('../package');
 
 const { argv } = yargs
@@ -114,6 +113,8 @@ const { argv } = yargs
 
 // Text from the tunnel server may contain terminal control sequences; show it as one plain, short line.
 const printable = text => {
+  // Control characters are what this removes.
+  // eslint-disable-next-line no-control-regex
   const plain = String(text).replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ');
   return plain.length > 500 ? `${plain.slice(0, 500)}…` : plain;
 };
@@ -125,6 +126,7 @@ const fail = (err, tunnel) => {
   console.error(`error: ${printable(message)}`);
   if (process.env.DEBUG && err.stack) {
     // The stack starts with the message, which can be server text: keep its line breaks, drop other controls.
+    // eslint-disable-next-line no-control-regex
     console.error(String(err.stack).replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/g, ' '));
   }
   process.exitCode = 1;
@@ -134,7 +136,7 @@ const fail = (err, tunnel) => {
 };
 
 (async () => {
-  const tunnel = await localtunnel({
+  const tunnel = await easyTunnel({
     port: argv.port,
     host: argv.host,
     subdomain: argv.subdomain,

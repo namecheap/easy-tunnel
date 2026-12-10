@@ -507,12 +507,12 @@ describe('easyTunnel (no external server)', () => {
 
     // An HTTPS server with the fixture certificate for `localhost`, signed by the fixture CA.
     async function startHttpsServer(extra = {}) {
-      const server = require('https').createServer(
+      const httpsServer = require('https').createServer(
         { cert: fs.readFileSync(fixture('server-crt.pem')), key: fs.readFileSync(fixture('server-key.pem')), ...extra },
         (req, res) => res.end(`TLS ${req.socket.authorized ? 'client-authorized' : 'anonymous'}`),
       );
-      await new Promise(resolve => server.listen(0, resolve));
-      return server;
+      await new Promise(resolve => httpsServer.listen(0, resolve));
+      return httpsServer;
     }
 
     afterEach(async () => {
