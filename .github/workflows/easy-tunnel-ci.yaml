@@ -15,8 +15,22 @@ permissions:
   contents: read
 
 jobs:
+  actionlint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check the workflow files
+        run: docker run --rm -v "$PWD:/repo" --workdir /repo rhysd/actionlint:1.7.12 -color
+
   build:
     runs-on: ubuntu-latest
+    # A new push to a pull request cancels its older run. Runs for master and releases are never cancelled:
+    # each gets its own group.
+    concurrency:
+      group: ${{ github.event_name == 'pull_request' && format('ci-{0}', github.ref) || format('ci-{0}', github.run_id) }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
     strategy:
       matrix:
@@ -60,6 +74,10 @@ jobs:
     runs-on: ubuntu-latest
     environment: npm_publish
     if: github.event_name == 'release'
+    # One publish at a time; a second release waits instead of racing the first.
+    concurrency:
+      group: publish
+      cancel-in-progress: false
     # id-token allows npm trusted publishing (OIDC); no npm token is stored.
     permissions:
       contents: read

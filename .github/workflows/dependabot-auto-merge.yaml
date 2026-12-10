@@ -21,11 +21,33 @@ jobs:
       PR_URL: ${{ github.event.pull_request.html_url }}
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
-      - name: Approve the pull request
+      - name: Read the update type
+        id: metadata
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      # Only patch and minor updates merge by themselves. A major update can pass the tests and still
+      # break users, so a person reviews it.
+      - name: Approve a patch or minor update
+        if: >-
+          steps.metadata.outputs.update-type == 'version-update:semver-patch' ||
+          steps.metadata.outputs.update-type == 'version-update:semver-minor'
         run: |
           if [ "$(gh pr view "$PR_URL" --json reviewDecision --jq .reviewDecision)" != "APPROVED" ]; then
             gh pr review --approve "$PR_URL"
           fi
       # GitHub merges the pull request only after the required checks pass.
-      - name: Enable auto-merge
+      - name: Enable auto-merge for a patch or minor update
+        if: >-
+          steps.metadata.outputs.update-type == 'version-update:semver-patch' ||
+          steps.metadata.outputs.update-type == 'version-update:semver-minor'
         run: gh pr merge --auto --squash "$PR_URL"
+      - name: Ask for a review of a major update
+        if: steps.metadata.outputs.update-type == 'version-update:semver-major'
+        env:
+          COMMENT: 'Major update: needs a review by a person.'
+        # Comment once: Dependabot pushes again on every rebase.
+        run: |
+          if ! gh pr view "$PR_URL" --json comments --jq '.comments[].body' | grep -qxF "$COMMENT"; then
+            gh pr comment "$PR_URL" --body "$COMMENT"
+          fi
