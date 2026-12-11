@@ -12,7 +12,7 @@ Security fixes go into the latest published version of `@namecheap/easy-tunnel`.
 ## How the project is protected
 
 - Dependabot alerts, Dependabot security updates and weekly version updates. Patch and minor updates merge only when CI passes; major updates need a review by a person.
-- GitHub Actions are pinned to commit SHAs, the workflows are checked with actionlint, and the publish job runs only for a published release.
+- GitHub Actions are pinned to commit SHAs, the workflows are checked with actionlint, and the publish job runs only for a published release. Only repository admins can create the `v*` release tags.
 - The workflow token is read-only unless a job asks for more. Event values reach scripts only through environment variables, and CI downloads no package outside a lockfile or an exact version.
 - CodeQL code scanning on every pull request, and secret scanning with push protection, generic secret patterns and validity checks.
 - npm releases are published from GitHub Actions with npm trusted publishing and carry a signed provenance statement. Check one with `npm audit signatures`.
