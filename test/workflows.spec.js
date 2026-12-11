@@ -94,6 +94,36 @@ describe('workflows', () => {
       });
     });
 
+    it('no run script expands ${{ }} itself: event values go through env', () => {
+      [ci, autoMerge].forEach(workflow => {
+        Object.entries(workflow.jobs).forEach(([name, job]) => {
+          (job.steps || [])
+            .filter(step => step.run)
+            .forEach(step => expect(step.run, `${name}: ${step.name || step.run}`).not.to.contain('${{'));
+        });
+      });
+    });
+
+    it('downloads no package with npx outside the lockfile', () => {
+      [ci, autoMerge].forEach(workflow => {
+        Object.values(workflow.jobs).forEach(job => {
+          (job.steps || [])
+            .filter(step => step.run)
+            .forEach(step => expect(step.run).not.to.match(/\b(npx|npm exec)\b[^\n]*\s(-y|--yes)\b/));
+        });
+      });
+    });
+
+    it('the publish job installs only an exact npm version, without scripts', () => {
+      const installs = steps(ci, 'publish')
+        .map(step => step.run || '')
+        .join('\n')
+        .match(/\bnpm (install|i|add|ci)\b[^\n]*/g);
+      expect(installs).to.have.length(1);
+      expect(installs[0]).to.contain('--ignore-scripts');
+      expect(installs[0]).to.match(/\bnpm@\d+\.\d+\.\d+(\s|$)/);
+    });
+
     it('runs actionlint at a pinned version', () => {
       const run = steps(ci, 'actionlint')
         .map(step => step.run || '')
