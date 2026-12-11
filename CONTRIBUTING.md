@@ -114,7 +114,7 @@ CI also checks the workflow files with [actionlint](https://github.com/rhysd/act
 
 ## Releases
 
-A merge to `master` publishes nothing. A maintainer publishes a version by publishing a GitHub Release; the tag decides the version.
+A merge to `master` publishes nothing. A repository admin publishes a version by publishing a GitHub Release; the tag decides the version. The tag ruleset "Release tags: admins only" lets only repository and organization admins create, move or delete `v*` tags, so nobody else can start a release.
 
 1. Choose the version from the commits since the last tag: a `BREAKING CHANGE` → major, a `feat:` → minor, otherwise a `fix:` → patch.
 2. On GitHub, open **Releases → Draft a new release**. Create a new tag `vX.Y.Z` on `master` (for a pre-release `vX.Y.Z-beta.1` and tick **Set as a pre-release**). Use **Generate release notes** and edit the text.
@@ -125,6 +125,6 @@ A merge to `master` publishes nothing. A maintainer publishes a version by publi
 
 - **npm authentication:** npm trusted publishing (OIDC). The npm package trusts the workflow `easy-tunnel-ci.yaml` in the GitHub environment `npm_publish`; no npm token is stored. npm adds a signed provenance statement to each version. The environment allows deployments only for tags `v*`. If you rename the workflow file or the environment, update the trusted publisher on npmjs.com too.
 - **Changelog:** after a release, copy its notes to the top of `CHANGELOG.md` in a `docs:` pull request.
-- **Failed publish:** fix the cause, then rerun the failed `Publish` job of the release run (**Re-run failed jobs** in GitHub Actions). If the fix needs a new commit, delete the release and its tag, and publish the release again on the new commit. A version number that reached npm once can never be published again, even after `npm unpublish`; use the next version.
+- **Failed publish:** fix the cause, then rerun the failed `Publish` job of the release run (**Re-run failed jobs** in GitHub Actions). If the fix needs a new commit, an admin deletes the release and its tag, and publishes the release again on the new commit. A version number that reached npm once can never be published again, even after `npm unpublish`; use the next version.
 
 Dependabot pull requests for patch and minor updates, and lockfile-only updates of indirect dependencies (which stay within the ranges their parents allow), merge automatically when CI passes; like every merge, they publish nothing. A major update gets its own pull request and the comment `Major update: needs a review by a person.`: review its changelog, then approve and merge it by hand.
